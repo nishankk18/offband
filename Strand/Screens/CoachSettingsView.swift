@@ -17,10 +17,11 @@ struct CoachSettingsView: View {
     @EnvironmentObject var coach: AICoachEngine
     @Environment(\.dismiss) private var dismiss
 
-    /// Morning-brief settings, read from `CoachBriefScheduler` on init exactly as `CoachView` did
+    /// Daily-brief settings, read from `CoachBriefScheduler` on init exactly as `CoachView` did
     /// before the split. This screen can now be the first to render them.
     @State private var briefEnabled: Bool = CoachBriefScheduler.isEnabled
-    @State private var briefMinutes: Int = CoachBriefScheduler.timeMinutes
+    @State private var briefMinutes: [CoachBriefSlot: Int] = Dictionary(
+        uniqueKeysWithValues: CoachBriefSlot.allCases.map { ($0, CoachBriefScheduler.timeMinutes(for: $0)) })
     @State private var briefGenerating = false
     @State private var briefStatus: String?
 
@@ -263,9 +264,9 @@ struct CoachSettingsView: View {
                         .foregroundStyle(briefEnabled ? StrandPalette.accent : StrandPalette.textTertiary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Morning brief").font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
+                        Text("Daily briefs").font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
                         Text(briefEnabled
-                             ? "A local notification with today's readiness + training plan, generated on-device each morning."
+                             ? "Three local notifications a day: a readiness and training plan when you wake, a check-in in the afternoon, and a wind-down before bed."
                              : "Off: nothing is generated or sent on a schedule.")
                             .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -273,10 +274,10 @@ struct CoachSettingsView: View {
                     Spacer(minLength: 8)
                     Toggle("", isOn: $briefEnabled)
                         .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
-                        .accessibilityLabel("Morning brief")
+                        .accessibilityLabel("Daily briefs")
                 }
                 .onChangeCompat(of: briefEnabled) { on in
-                    CoachBriefScheduler.setEnabled(on, generateBrief: { await coach.generateBrief() }) { outcome in
+                    CoachBriefScheduler.setEnabled(on, generateBrief: { await coach.generateBrief($0) }) { outcome in
                         if outcome == .denied {
                             briefEnabled = false
                             briefStatus = "Notifications are off for NOOP — enable them in Settings first."
@@ -286,14 +287,16 @@ struct CoachSettingsView: View {
 
                 if briefEnabled {
                     Divider().overlay(StrandPalette.hairline)
-                    HStack {
-                        Text("Time").font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
-                        Spacer()
-                        DatePicker("", selection: briefTimeBinding, displayedComponents: .hourAndMinute)
-                            .labelsHidden()
-                            .accessibilityLabel("Morning brief time")
+                    ForEach(CoachBriefSlot.allCases, id: \.self) { slot in
+                        HStack {
+                            Text(slot.title).font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
+                            Spacer()
+                            DatePicker("", selection: briefTimeBinding(slot), displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                                .accessibilityLabel(slot.title)
+                        }
                     }
-                    Text("At \(Platform.deviceNounPhrase == "Mac" ? "this time" : "or soon after"), NOOP will use your key to generate today's brief. Best-effort: \(Platform.deviceNounPhrase) decides exactly when a backgrounded app wakes.")
+                    Text("At \(Platform.deviceNounPhrase == "Mac" ? "these times" : "or soon after each time"), NOOP will use your Coach model to generate the brief. Best-effort: \(Platform.deviceNounPhrase) decides exactly when a backgrounded app wakes.")
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     NoopButton(briefGenerating ? "Generating…" : "Generate now", systemImage: "sparkles", kind: .secondary) {
@@ -308,19 +311,20 @@ struct CoachSettingsView: View {
         }
     }
 
-    private var briefTimeBinding: Binding<Date> {
+    private func briefTimeBinding(_ slot: CoachBriefSlot) -> Binding<Date> {
         Binding(
             get: {
+                let minutes = briefMinutes[slot] ?? slot.defaultTimeMinutes
                 var c = DateComponents()
-                c.hour = briefMinutes / 60
-                c.minute = briefMinutes % 60
+                c.hour = minutes / 60
+                c.minute = minutes % 60
                 return Calendar.current.date(from: c) ?? Date()
             },
             set: { date in
                 let c = Calendar.current.dateComponents([.hour, .minute], from: date)
                 let m = (c.hour ?? 7) * 60 + (c.minute ?? 0)
-                briefMinutes = m
-                CoachBriefScheduler.setTimeMinutes(m, generateBrief: { await coach.generateBrief() })
+                briefMinutes[slot] = m
+                CoachBriefScheduler.setTimeMinutes(m, for: slot, generateBrief: { await coach.generateBrief($0) })
             }
         )
     }
@@ -330,9 +334,11 @@ struct CoachSettingsView: View {
             briefGenerating = true
             briefStatus = nil
             defer { briefGenerating = false }
-            let text = await CoachBriefScheduler.generateNow { await coach.generateBrief() }
-            if let text {
-                coach.appendGeneratedBrief(text)
+            // Always generates, ignoring the once-per-day dedup, posts no notification (the wearer is
+            // already looking at Coach) and leaves the slot's scheduled run alone.
+            let slot = CoachBriefScheduler.currentSlot()
+            if let text = await coach.generateBrief(slot) {
+                coach.appendGeneratedBrief(text, slot: slot)
             } else {
                 briefStatus = "Couldn't generate a brief right now — check your key and data access."
             }

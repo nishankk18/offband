@@ -149,24 +149,20 @@ struct CoachView: View {
         } message: {
             Text("This deletes the saved conversation from this device. Coach history is your own notes, not medical advice.")
         }
-        // K2 + K5 ordering matters and every step gates on an EMPTY transcript, so this is ONE `.task`
-        // running sequentially (separate `.task`s can interleave at their await points on the same
-        // actor): restore whatever the prior launch persisted, THEN surface a brief the scheduled
-        // notification already generated (if any), THEN the interactive first-open brief — so
-        // `startBriefIfNeeded` only ever runs over the network when BOTH of the above left the
-        // transcript genuinely empty.
+        // K2 + K5 ordering matters, so this is ONE `.task` running sequentially (separate `.task`s can
+        // interleave at their await points on the same actor): restore whatever the prior launch
+        // persisted, THEN show a brief the scheduler already generated (if any), THEN start the brief
+        // for this part of the day.
         .task {
             await coach.loadPersistedMessagesIfNeeded()
             coach.retireStaleConversationIfNeeded()
-            // Gated on the transcript BEFORE consuming. `consumeStoredBrief()` clears the unconsumed
-            // flag, and `surfaceScheduledBrief` then drops the text if a transcript exists, so a brief
-            // that arrived on a day with a conversation already open was consumed and thrown away, gone
-            // for good. Android checked first and so only ever failed to SHOW it (#2087).
-            if coach.messages.isEmpty, let stored = CoachBriefScheduler.consumeStoredBrief() {
-                coach.surfaceScheduledBrief(stored)
-            }
-            CoachBriefScheduler.activateIfEnabled { await coach.generateBrief() }
-            await coach.startBriefIfNeeded()
+            showStoredBrief()
+            await startBrief()
+        }
+        // A scheduled brief generated while this screen is already up (the app was opened at a slot's
+        // time, or woken in the background with Coach as the last tab).
+        .onReceive(NotificationCenter.default.publisher(for: CoachBriefScheduler.briefStored)) { _ in
+            showStoredBrief()
         }
         // #1862: a question handed over by the Today launcher sheet. Cleared BEFORE sending so a view
         // rebuild mid-flight cannot send it twice, and gated on `isConfigured` so an unconfigured handoff
@@ -192,8 +188,23 @@ struct CoachView: View {
         // behaviour); the guard inside `startBriefIfNeeded` (messages.isEmpty) keeps this a no-op once
         // a conversation exists.
         .onChangeCompat(of: coach.dataConsent) { _ in
-            Task { await coach.startBriefIfNeeded() }
+            Task { await startBrief() }
         }
+    }
+
+    /// Append a brief the scheduler generated and nobody has seen yet. Appends even into an open chat:
+    /// the afternoon and evening briefs arrive after the morning one is already there.
+    private func showStoredBrief() {
+        guard let stored = CoachBriefScheduler.consumeStoredBrief() else { return }
+        coach.appendGeneratedBrief(stored.text, slot: stored.slot)
+    }
+
+    /// Arm the schedule and start the brief for this part of the day. When the scheduler is generating
+    /// one or is about to, it arrives through `briefStored`; streaming a second one here would show two.
+    private func startBrief() async {
+        let scheduled = CoachBriefScheduler.briefPending   // read before arming starts the generation
+        CoachBriefScheduler.activateIfEnabled { await coach.generateBrief($0) }
+        if !scheduled { await coach.startBriefIfNeeded() }
     }
 
     // MARK: - Setup (no key yet)

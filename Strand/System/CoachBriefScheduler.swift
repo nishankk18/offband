@@ -5,8 +5,32 @@ import BackgroundTasks
 import WidgetKit
 #endif
 
-/// PRD-K5: a user-scheduled, LOCAL notification that delivers a one-line morning coaching brief,
-/// generated on-device via the user's already-configured Coach provider, at a chosen time each day.
+/// The three briefs of a day. Raw values are persisted (settings keys, the stored brief's slot).
+enum CoachBriefSlot: String, CaseIterable {
+    case morning, afternoon, evening
+
+    /// Minutes since local midnight: 07:00 on waking, 13:00, and 21:30 before bed.
+    var defaultTimeMinutes: Int {
+        switch self {
+        case .morning: return 7 * 60
+        case .afternoon: return 13 * 60
+        case .evening: return 21 * 60 + 30
+        }
+    }
+
+    /// The notification title, the heading above the brief in Coach, and the settings row label.
+    var title: String {
+        switch self {
+        case .morning: return String(localized: "Morning brief")
+        case .afternoon: return String(localized: "Afternoon check-in")
+        case .evening: return String(localized: "Evening wind-down")
+        }
+    }
+}
+
+/// PRD-K5: a user-scheduled, LOCAL notification that delivers a one-line coaching brief three times a
+/// day (see `CoachBriefSlot`),
+/// generated on-device via the user's already-configured Coach provider, at a chosen time for each.
 /// Tap → opens Coach with the full brief. No push server, no cloud — the network call is the SAME
 /// bring-your-own-key request Coach already makes on every send, just user-armed on a daily timer
 /// instead of triggered by a tap. Default OFF, like every NOOP automation.
@@ -31,19 +55,33 @@ enum CoachBriefScheduler {
 
     private enum K {
         static let enabled = "coachBrief.enabled"          // master enable; default OFF
-        static let time = "coachBrief.timeMinutes"         // minutes since local midnight; default 07:00
-        static let lastRun = "coachBrief.lastRunDayKey"    // yyyy-MM-dd of the last GENERATED brief (dedup)
+        static let time = "coachBrief.timeMinutes"         // minutes since local midnight, per slot
+        static let lastRun = "coachBrief.lastRunDayKey"    // yyyy-MM-dd of the slot's last GENERATED brief (dedup)
         static let storedBrief = "coachBrief.storedText"   // the full brief, for the notification tap-through
+        static let storedSlot = "coachBrief.storedSlot"    // which slot `storedText` belongs to
+        static let storedAt = "coachBrief.storedAt"        // when it was generated, seconds since 1970
         static let hasUnconsumed = "coachBrief.hasUnconsumedBrief"
         // K10: the brief text mirrored into the App Group so the widget extension (separate process)
         // can read it. The app's own UserDefaults.standard isn't visible to the widget.
         static let widgetBriefKey = "coachBrief.widgetText"
         static let widgetBriefDateKey = "coachBrief.widgetDate"
+        static let widgetTitleKey = "coachBrief.widgetTitle"
     }
 
-    /// 07:00 — a brief waiting when you check your phone (matches `ScheduledDebugExport`'s default).
-    static let defaultTimeMinutes = 7 * 60
     private static let minutesPerDay = 24 * 60
+
+    /// The two keys the Today card observes, so it redraws when a brief is stored or the feature flips.
+    static let enabledKey = K.enabled
+    static let storedAtKey = K.storedAt
+
+    /// The stored key for one slot. Morning keeps the original un-suffixed key, so a time and a
+    /// last-run day saved before there were three slots still apply.
+    private static func key(_ base: String, _ slot: CoachBriefSlot) -> String {
+        slot == .morning ? base : base + "." + slot.rawValue
+    }
+
+    /// Posted after a scheduled brief is stored, so an open Coach screen can show it straight away.
+    static let briefStored = Notification.Name("coachBrief.stored")
 
     /// Category id the posted notification carries, so `NotificationPresenter` can recognise a brief tap
     /// (as opposed to any other local notification) and route it to Coach.
@@ -100,11 +138,39 @@ enum CoachBriefScheduler {
     /// meaning while the master switch can veto it outright.
     static var isEnabled: Bool { coachMasterEnabled && UserDefaults.standard.bool(forKey: K.enabled) }
 
-    /// Time-of-day to generate, minutes since local midnight. Clamped to a valid minute. Default 07:00.
-    static var timeMinutes: Int {
-        let v = UserDefaults.standard.object(forKey: K.time) as? Int ?? defaultTimeMinutes
+    /// Time-of-day to generate a slot's brief, minutes since local midnight. Clamped to a valid minute.
+    static func timeMinutes(for slot: CoachBriefSlot) -> Int {
+        let v = UserDefaults.standard.object(forKey: key(K.time, slot)) as? Int ?? slot.defaultTimeMinutes
         return min(max(v, 0), minutesPerDay - 1)
     }
+
+    /// Pure: the latest slot whose time of day has passed, or nil before the first one. Latest by
+    /// time, not by case order, so slots the wearer set out of order still resolve.
+    static func latestPassedSlot(nowMinutes: Int, time: (CoachBriefSlot) -> Int) -> CoachBriefSlot? {
+        CoachBriefSlot.allCases.filter { time($0) <= nowMinutes }.max { time($0) < time($1) }
+    }
+
+    private static func minutesOfDay(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    /// The slot this time of day belongs to: what "Generate now" and the first-open brief produce.
+    static func currentSlot(now: Date = Date()) -> CoachBriefSlot {
+        latestPassedSlot(nowMinutes: minutesOfDay(now), time: timeMinutes(for:)) ?? .morning
+    }
+
+    /// The slot to generate now, or nil: the latest one whose time has passed, if it has not run today.
+    /// Only the latest, so a phone that slept through the afternoon does not deliver that brief at night.
+    private static func dueSlot(now: Date) -> CoachBriefSlot? {
+        guard let slot = latestPassedSlot(nowMinutes: minutesOfDay(now), time: timeMinutes(for:)),
+              UserDefaults.standard.string(forKey: key(K.lastRun, slot)) != dayKey(now) else { return nil }
+        return slot
+    }
+
+    /// True when the scheduler is generating a brief or is about to. The Coach screen reads this so it
+    /// does not generate its own first-open brief beside the scheduled one.
+    static var briefPending: Bool { isEnabled && (generationInFlight || dueSlot(now: Date()) != nil) }
 
     /// The most recently generated full brief text (for the notification tap-through), or nil before the
     /// first successful generation.
@@ -117,25 +183,41 @@ enum CoachBriefScheduler {
     /// Coach reads this once (on appear, with an empty transcript) to surface the stored brief as its
     /// first message without re-generating or re-sending anything. Returns nil (and leaves state
     /// untouched) when there's nothing unconsumed, so a normal open is unaffected.
-    static func consumeStoredBrief() -> String? {
-        guard hasUnconsumedBrief, let text = storedBrief else { return nil }
+    ///
+    /// A stale brief (see `latestBrief`) is dropped instead of surfaced.
+    static func consumeStoredBrief(now: Date = Date()) -> (slot: CoachBriefSlot, text: String)? {
+        guard hasUnconsumedBrief else { return nil }
         UserDefaults.standard.set(false, forKey: K.hasUnconsumed)
-        return text
+        return latestBrief(now: now).map { ($0.slot, $0.text) }
+    }
+
+    /// The most recent scheduled brief, for the Coach transcript and the Today card. Nil while the
+    /// briefs are off, before the first one, or once it is more than 12 hours old: with three a day an
+    /// older one is from a part of the day that has passed.
+    static func latestBrief(now: Date = Date()) -> (slot: CoachBriefSlot, text: String, date: Date)? {
+        guard isEnabled, let text = storedBrief else { return nil }
+        let at = UserDefaults.standard.double(forKey: K.storedAt)
+        guard at > 0, now.timeIntervalSince1970 - at < 12 * 3600 else { return nil }
+        let slot = UserDefaults.standard.string(forKey: K.storedSlot).flatMap(CoachBriefSlot.init) ?? .morning
+        return (slot, text, Date(timeIntervalSince1970: at))
     }
 
     // MARK: - K10: Widget-facing API (App Group, iOS only)
 
     #if os(iOS)
     /// Publish (or clear) the brief into the App Group so the widget extension can read it. Called
-    /// from `catchUpIfDue` / `generateNow` after a successful generation, and from `setEnabled(false)`
+    /// from `catchUpIfDue` after a successful generation, and from `setEnabled(false)`
     /// to clear the widget when the user turns the feature off.
-    static func publishToWidget(_ text: String?) {
+    static func publishToWidget(_ text: String?, slot: CoachBriefSlot = .morning) {
         guard let defaults = UserDefaults(suiteName: WidgetSnapshot.suiteName) else { return }
         if let text {
-            defaults.set(text, forKey: K.widgetBriefKey)
+            // The widget draws plain text, so the model's Markdown would show as literal # and *.
+            defaults.set(plainText(text), forKey: K.widgetBriefKey)
+            defaults.set(slot.title, forKey: K.widgetTitleKey)
             defaults.set(Date(), forKey: K.widgetBriefDateKey)
         } else {
             defaults.removeObject(forKey: K.widgetBriefKey)
+            defaults.removeObject(forKey: K.widgetTitleKey)
             defaults.removeObject(forKey: K.widgetBriefDateKey)
         }
         // Nudge WidgetKit to reload the coach-brief widget's timeline so it picks up the new text
@@ -160,7 +242,7 @@ enum CoachBriefScheduler {
     /// undetermined; reports `.denied` rather than silently scheduling something the OS will never
     /// deliver). `completion` always runs on the main actor.
     static func setEnabled(_ on: Bool,
-                            generateBrief: @escaping () async -> String?,
+                            generateBrief: @escaping (CoachBriefSlot) async -> String?,
                             completion: (@MainActor (EnableOutcome) -> Void)? = nil) {
         guard on else {
             UserDefaults.standard.set(false, forKey: K.enabled)
@@ -176,14 +258,14 @@ enum CoachBriefScheduler {
                 switch settings.authorizationStatus {
                 case .authorized, .provisional, .ephemeral:
                     UserDefaults.standard.set(true, forKey: K.enabled)
-                    scheduleNext(generateBrief: generateBrief)
+                    activateIfEnabled(generateBrief: generateBrief)   // also generates a slot already due
                     completion?(.scheduled)
                 case .notDetermined:
                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
                         Task { @MainActor in
                             if granted {
                                 UserDefaults.standard.set(true, forKey: K.enabled)
-                                scheduleNext(generateBrief: generateBrief)
+                                activateIfEnabled(generateBrief: generateBrief)
                                 completion?(.scheduled)
                             } else {
                                 UserDefaults.standard.set(false, forKey: K.enabled)
@@ -199,28 +281,19 @@ enum CoachBriefScheduler {
         }
     }
 
-    /// Update the time-of-day and reschedule so the new time takes effect immediately.
-    static func setTimeMinutes(_ minutes: Int, generateBrief: @escaping () async -> String?) {
-        UserDefaults.standard.set(min(max(minutes, 0), minutesPerDay - 1), forKey: K.time)
+    /// Update a slot's time-of-day and reschedule so the new time takes effect immediately.
+    static func setTimeMinutes(_ minutes: Int, for slot: CoachBriefSlot, generateBrief: @escaping (CoachBriefSlot) async -> String?) {
+        UserDefaults.standard.set(min(max(minutes, 0), minutesPerDay - 1), forKey: key(K.time, slot))
         if isEnabled { scheduleNext(generateBrief: generateBrief) }
     }
 
     /// Call whenever Coach (or its settings) appears so the schedule self-heals (re-arms the macOS timer
     /// after a relaunch, re-submits the iOS request) and a slot missed while the app wasn't open still
     /// generates once. No-op when the feature is off.
-    static func activateIfEnabled(generateBrief: @escaping () async -> String?) {
+    static func activateIfEnabled(generateBrief: @escaping (CoachBriefSlot) async -> String?) {
         guard isEnabled else { return }
         scheduleNext(generateBrief: generateBrief)
         Task { await catchUpIfDue(generateBrief: generateBrief) }
-    }
-
-    /// The explicit "Generate now" button: always generates and stores, ignoring the once-per-day dedup,
-    /// so a tap produces a fresh brief there and then. Does NOT post a notification (the user is already
-    /// looking at Coach) and does NOT touch `lastRun`, so today's scheduled slot still fires normally.
-    /// Returns the brief text, or nil on failure (no key/consent/network) — the caller surfaces that.
-    @discardableResult
-    static func generateNow(generateBrief: () async -> String?) async -> String? {
-        await generateBrief()
     }
 
     // MARK: - Due check + generation
@@ -250,8 +323,8 @@ enum CoachBriefScheduler {
     /// is branched on, so a failed generation releases it exactly like a successful one.
     @MainActor private static func releaseGeneration() { generationInFlight = false }
 
-    /// If today's brief is due (we're at/after the chosen time and haven't generated today), generate it
-    /// once: store the text, mark today done, and post the notification. Covers macOS launches where the
+    /// If a slot's brief is due (see `dueSlot`), generate it once: store the text, mark the slot done
+    /// for today, and post the notification. Covers macOS launches where the
     /// time passed while the app wasn't open, and the iOS foreground/BGTask paths.
     ///
     /// Returns whether this call can be considered successful: `true` when there was nothing to do
@@ -259,18 +332,14 @@ enum CoachBriefScheduler {
     /// generation was attempted and failed (so the iOS BGTask handler can report the real outcome and
     /// retry on the next wake instead of marking the day done on a failure).
     @discardableResult
-    static func catchUpIfDue(generateBrief: () async -> String?) async -> Bool {
+    static func catchUpIfDue(generateBrief: (CoachBriefSlot) async -> String?) async -> Bool {
         guard isEnabled else { return true }
         let now = Date()
-        let cal = Calendar.current
-        let comps = cal.dateComponents([.hour, .minute], from: now)
-        let nowMinutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-        guard nowMinutes >= timeMinutes else { return true }                                  // not yet time today
-        guard UserDefaults.standard.string(forKey: K.lastRun) != dayKey(now) else { return true } // already ran today
+        guard let slot = dueSlot(now: now) else { return true }   // not yet time, or already ran today
 
         // One attempt at a time; see `generationInFlight` for why the day guard alone is not enough.
         guard await claimGeneration() else { return true }
-        let generated = await generateBrief()
+        let generated = await generateBrief(slot)
         await releaseGeneration()
 
         guard let text = generated else {
@@ -279,24 +348,40 @@ enum CoachBriefScheduler {
             // notification rather than silently doing nothing — the PRD's "unavailable, tap to retry".
             postNotification(title: String(localized: "Coach brief unavailable"),
                               body: String(localized: "Couldn't generate today's brief. Tap to try again in Coach."),
-                              isRetry: true)
+                              slot: slot)
             return false
         }
 
-        UserDefaults.standard.set(dayKey(now), forKey: K.lastRun)
+        UserDefaults.standard.set(dayKey(now), forKey: key(K.lastRun, slot))
         UserDefaults.standard.set(text, forKey: K.storedBrief)
+        UserDefaults.standard.set(slot.rawValue, forKey: K.storedSlot)
+        UserDefaults.standard.set(now.timeIntervalSince1970, forKey: K.storedAt)
         UserDefaults.standard.set(true, forKey: K.hasUnconsumed)
         #if os(iOS)
-        publishToWidget(text)  // K10: mirror into the App Group for the widget
+        publishToWidget(text, slot: slot)  // K10: mirror into the App Group for the widget
         #endif
-        postNotification(title: String(localized: "Today's coaching brief"),
-                          body: oneLineSummary(from: text))
+        postNotification(title: slot.title, body: oneLineSummary(from: text), slot: slot)
+        NotificationCenter.default.post(name: briefStored, object: nil)
         return true
+    }
+
+    /// Pure: a brief with its Markdown removed, for the surfaces that draw plain text (the notification,
+    /// the widget, the Today card). Heading lines go entirely when anything else remains: a model
+    /// usually opens with a title such as "Today's Coaching Brief", which says nothing.
+    nonisolated static func plainText(_ brief: String) -> String {
+        let lines = brief.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        let body = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        return (body.isEmpty ? lines : body)
+            .map { $0.replacingOccurrences(of: "[*`]|^\\s*#+\\s*", with: "", options: .regularExpression)
+                     .trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
     }
 
     /// Pure: the notification body is the brief's first non-empty line, trimmed and length-capped so it
     /// fits a notification banner. Unit-testable without any I/O.
     static func oneLineSummary(from brief: String, maxLength: Int = 120) -> String {
+        let brief = plainText(brief)
         let firstLine = brief
             .split(separator: "\n", omittingEmptySubsequences: true)
             .first
@@ -307,16 +392,16 @@ enum CoachBriefScheduler {
         return trimmed[..<cut].trimmingCharacters(in: .whitespaces) + "…"
     }
 
-    private static func postNotification(title: String, body: String, isRetry: Bool = false) {
+    private static func postNotification(title: String, body: String, slot: CoachBriefSlot) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         content.categoryIdentifier = notificationCategoryId
         // Immediate delivery (trigger nil) — this fires the moment generation completes, it is not a
-        // pre-scheduled fixed-content trigger like `WindDownNudge`'s. One id per day, so a retry
-        // replaces rather than stacks the earlier attempt's notification.
-        let request = UNNotificationRequest(identifier: requestIdPrefix + dayKey(Date()),
+        // pre-scheduled fixed-content trigger like `WindDownNudge`'s. One id per day and slot, so a
+        // retry replaces rather than stacks the earlier attempt's notification.
+        let request = UNNotificationRequest(identifier: requestIdPrefix + dayKey(Date()) + "-" + slot.rawValue,
                                             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
@@ -331,7 +416,7 @@ enum CoachBriefScheduler {
 
     /// Seconds from now until the next wall-clock occurrence of `minuteOfDay` (today if still ahead, else
     /// tomorrow). Mirrors `ScheduledDebugExport.secondsToNextOccurrence`.
-    private static func secondsToNextOccurrence(_ minuteOfDay: Int, now: Date = Date()) -> TimeInterval {
+    private static func secondsToNextOccurrence(_ minuteOfDay: Int, now: Date) -> TimeInterval {
         let cal = Calendar.current
         var comps = cal.dateComponents([.year, .month, .day], from: now)
         comps.hour = minuteOfDay / 60
@@ -342,17 +427,22 @@ enum CoachBriefScheduler {
         return max(1, target.timeIntervalSince(now))
     }
 
+    /// Seconds until the nearest slot's next occurrence.
+    private static func secondsToNextSlot(now: Date = Date()) -> TimeInterval {
+        CoachBriefSlot.allCases.map { secondsToNextOccurrence(timeMinutes(for: $0), now: now) }.min() ?? 3600
+    }
+
     // MARK: - Scheduling
 
     private static var macTimer: DispatchSourceTimer?
 
     /// (Re)arm the next occurrence. macOS uses a foreground `DispatchSourceTimer`; iOS submits a
-    /// background-refresh request. Both target the next wall-clock occurrence of `timeMinutes`.
-    private static func scheduleNext(generateBrief: @escaping () async -> String?) {
+    /// background-refresh request. Both target the nearest slot's next wall-clock occurrence.
+    private static func scheduleNext(generateBrief: @escaping (CoachBriefSlot) async -> String?) {
         #if os(macOS)
         macTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        let delay = secondsToNextOccurrence(timeMinutes)
+        let delay = secondsToNextSlot()
         timer.schedule(deadline: .now() + delay)
         timer.setEventHandler {
             Task { @MainActor in
@@ -388,7 +478,7 @@ enum CoachBriefScheduler {
 
     /// Register the BGTask handler. MUST be called from the app's launch (before launch finishes) — call
     /// this from `StrandiOSApp.init()` with the app-owned Coach and strap log.
-    static func register(generateBrief: @escaping () async -> String?, log: @escaping (String) -> Void) {
+    static func register(generateBrief: @escaping (CoachBriefSlot) async -> String?, log: @escaping (String) -> Void) {
         logBackgroundFailure = log
         BGTaskScheduler.shared.register(forTaskWithIdentifier: bgTaskIdentifier, using: nil) { task in
             let completion = TaskCompletionGuard(task: task)
@@ -430,7 +520,7 @@ enum CoachBriefScheduler {
     /// (and whether) to actually run it — best-effort, same honesty as `ScheduledDebugExport`.
     private static func submitBackgroundRequest() {
         let request = BGAppRefreshTaskRequest(identifier: bgTaskIdentifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: secondsToNextOccurrence(timeMinutes))
+        request.earliestBeginDate = Date(timeIntervalSinceNow: secondsToNextSlot())
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {

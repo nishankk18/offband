@@ -2,24 +2,28 @@ import WidgetKit
 import SwiftUI
 import StrandDesign
 
-/// K10: A Lock Screen / Home Screen widget showing the stored Coach morning brief.
+/// K10: A Lock Screen / Home Screen widget showing the latest stored Coach brief.
 ///
 /// Design contract (see PRD-K10 + D8):
 /// - The widget reads **stored** brief text from the App Group — it NEVER calls the network.
 ///   The brief is generated on a schedule by `CoachBriefScheduler` (K5) and mirrored into the
 ///   App Group via `publishToWidget`. The widget just displays whatever text is there.
 /// - Tap → opens the Coach tab (via the app's URL scheme / deeplink).
-/// - Supported families: `accessoryRectangular` (Lock Screen), `systemSmall` (Home Screen).
+/// - Supported families: `accessoryRectangular` (Lock Screen), `systemSmall` / `systemMedium` (Home Screen).
 ///   The Lock Screen accessory shows the first line; the Home Screen widget shows more.
 struct CoachBriefEntry: TimelineEntry {
     let date: Date
     let briefText: String?
     let briefDate: Date?
+    /// Which brief this is ("Morning brief", "Afternoon check-in", ...), as the app published it.
+    var title: String?
 }
 
 struct CoachBriefProvider: TimelineProvider {
-    /// App Group keys — must match `CoachBriefScheduler.K.widgetBriefKey` / `.widgetBriefDateKey`.
+    /// App Group keys — must match `CoachBriefScheduler.K.widgetBriefKey` / `.widgetBriefDateKey` /
+    /// `.widgetTitleKey`.
     private static let briefKey = "coachBrief.widgetText"
+    private static let titleKey = "coachBrief.widgetTitle"
     private static let briefDateKey = "coachBrief.widgetDate"
 
     func placeholder(in context: Context) -> CoachBriefEntry {
@@ -48,7 +52,8 @@ struct CoachBriefProvider: TimelineProvider {
         let defaults = UserDefaults(suiteName: WidgetSnapshot.suiteName)
         let text = defaults?.string(forKey: CoachBriefProvider.briefKey)
         let date = defaults?.object(forKey: CoachBriefProvider.briefDateKey) as? Date
-        return CoachBriefEntry(date: Date(), briefText: text, briefDate: date)
+        return CoachBriefEntry(date: Date(), briefText: text, briefDate: date,
+                               title: defaults?.string(forKey: CoachBriefProvider.titleKey))
     }
 }
 
@@ -75,8 +80,9 @@ struct CoachBriefWidgetView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(StrandPalette.accent)
-                Text("Coach")
+                Text(entry.title ?? "Coach")
                     .font(.system(size: 11, weight: .bold))
+                    .lineLimit(1)
                     .foregroundStyle(StrandPalette.textSecondary)
                 Spacer(minLength: 0)
                 if let date = entry.briefDate {
@@ -107,8 +113,9 @@ struct CoachBriefWidgetView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(StrandPalette.accent)
-                Text("Coach Brief")
+                Text(entry.title ?? "Coach Brief")
                     .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
                     .foregroundStyle(StrandPalette.textSecondary)
                 Spacer()
             }
@@ -117,7 +124,7 @@ struct CoachBriefWidgetView: View {
                     Text("No brief yet")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(StrandPalette.textTertiary)
-                    Text("Enable Morning Brief in Coach settings to see today's readiness here.")
+                    Text("Turn on Daily briefs in Coach settings to see your latest brief here.")
                         .font(.system(size: 11))
                         .foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -173,9 +180,10 @@ struct CoachBriefWidget: Widget {
             }
         }
         .configurationDisplayName("Coach Brief")
-        .description("Today's coaching brief at a glance. Tap to open Coach.")
+        .description("Your latest coaching brief at a glance. Tap to open Coach.")
         .supportedFamilies([
             .systemSmall,
+            .systemMedium,
             .accessoryRectangular,
             .accessoryInline,
         ])

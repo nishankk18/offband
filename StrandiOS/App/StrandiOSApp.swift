@@ -86,8 +86,8 @@ struct StrandiOSApp: App {
         NotificationPresenter.shared.onCoachBriefTapped = { [weak router] in router?.openCoach() }
         let model = AppModel()
         _model = StateObject(wrappedValue: model)
-        CoachBriefScheduler.register(generateBrief: { [weak coach = model.coach] in
-            await coach?.generateBrief()
+        CoachBriefScheduler.register(generateBrief: { [weak coach = model.coach] slot in
+            await coach?.generateBrief(slot)
         }, log: { [weak model] line in
             model?.live.append(log: AppModel.stamped(line))
         })
@@ -347,7 +347,7 @@ struct StrandiOSApp: App {
         // safe no-op until the user opts in.
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
-                CoachBriefScheduler.activateIfEnabled { await model.coach.generateBrief() }
+                CoachBriefScheduler.activateIfEnabled { await model.coach.generateBrief($0) }
                 model.drainPendingIntents(router: router)
                 // iOS starts a Lift Log banner only for an app on screen, so a banner lost while NOOP was in
                 // the background comes back now, whether or not the strap is sending anything.
