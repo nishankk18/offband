@@ -6,6 +6,7 @@ import UIKit
 
 /// Starts, updates, and ends the live-HR Live Activity on the Lock Screen and in the Dynamic Island: the heart rate
 /// while the strap measures it, the dash while it does not. It follows the strap from process start (`follow`).
+/// In this build it shows only while a workout is running, so the heart is not in the Dynamic Island all day.
 @MainActor
 final class LiveActivityController {
     private var activity: Activity<NOOPActivityAttributes>?
@@ -57,7 +58,8 @@ final class LiveActivityController {
         // nothing, so the banner kept the last number until iOS's stale date drew the dash.
         LiveHRBannerInputs.settled([model.live.$heartRate.map { _ in () }.eraseToAnyPublisher(),
                                     model.live.$connected.map { _ in () }.eraseToAnyPublisher(),
-                                    model.$bpm.map { _ in () }.eraseToAnyPublisher()])
+                                    model.$bpm.map { _ in () }.eraseToAnyPublisher(),
+                                    model.$activeWorkout.map { _ in () }.eraseToAnyPublisher()])
             .sink { [weak self] in self?.refreshBanner() }
             .store(in: &cancellables)
         // The switch is the one way to be rid of the banner, so it acts at once — not at the next heart-rate tick,
@@ -131,7 +133,8 @@ final class LiveActivityController {
 
         // The switch (#336) and the gym banner on screen end it; nothing that passes does (`LiveHRBannerLifecycle`).
         let now = Date()
-        let switchOn = UnitPrefs.liveActivityEnabled()
+        let workoutRunning = model?.activeWorkout != nil
+        let switchOn = UnitPrefs.liveActivityEnabled() && workoutRunning
         let age = startedAt.map { now.timeIntervalSince($0) }
         let step = LiveHRBannerLifecycle.step(
             switchOn: switchOn, standsAside: standsAside, linkUp: connected,
@@ -141,7 +144,8 @@ final class LiveActivityController {
         case .end:
             guard !isEnding else { return }
             isEnding = true
-            log(switchOn ? "ended: the Lift Log banner takes its place" : "ended: its switch is off")
+            log(switchOn ? "ended: the Lift Log banner takes its place"
+                : workoutRunning ? "ended: its switch is off" : "ended: no workout is running")
             Task { await end() }
             return
         case .start, .push, .renew: break
