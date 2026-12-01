@@ -689,17 +689,25 @@ struct LiquidTodayView: View {
     }
 
     private var heroCard: some View {
-        let hairline = Rectangle().fill(StrandPalette.hairline).frame(height: NoopMetrics.hairlineWidth)
-        return VStack(spacing: NoopMetrics.space4) {
-            // #543 carry: an unscored today shows the last scored night's REAL Charge (labelled as prior by
-            // the state pill) rather than an empty ring, matching the classic Today, the widget/watch/Live
-            // Activity (`Repository.widgetAnchor`) and Android. Effort deliberately does NOT carry — it is
-            // today's own accumulation, so yesterday's number would be a false statement, not a stale one.
-            HeroScoreCell(label: String(localized: "Charge"), score: chargeDisplay.pct,
-                          tint: chargeDisplay.pct.map { StrandPalette.recoveryColor($0) } ?? StrandPalette.chargeColor,
-                          animated: dataLoaded, onGuide: { guideSection = .charge },
-                          detailRoute: .metric(HeroRingMetric.charge))
-            HStack(alignment: .top, spacing: NoopMetrics.space4) {
+        VStack(alignment: .trailing, spacing: NoopMetrics.space2) {
+            // Above the rings rather than over them: with three in a row the trailing corner is the
+            // Rest ring.
+            if let sourceLabel = heroSourceLabel {
+                SourceBadge("\(sourceLabel)", tint: StrandPalette.textSecondary)
+                    .fixedSize()
+                    .allowsHitTesting(false)
+                    .accessibilityLabel(Text("Source: \(sourceLabel)"))
+            }
+            HStack(alignment: .top, spacing: NoopMetrics.space2) {
+                // #543 carry: an unscored today shows the last scored night's REAL Charge (labelled as prior
+                // by the state pill) rather than an empty ring, matching the classic Today, the widget/watch/
+                // Live Activity (`Repository.widgetAnchor`) and Android. Effort deliberately does NOT carry —
+                // it is today's own accumulation, so yesterday's number would be a false statement, not a
+                // stale one.
+                HeroScoreCell(label: String(localized: "Charge"), score: chargeDisplay.pct,
+                              tint: chargeDisplay.pct.map { StrandPalette.recoveryColor($0) } ?? StrandPalette.chargeColor,
+                              animated: dataLoaded, onGuide: { guideSection = .charge },
+                              detailRoute: .metric(HeroRingMetric.charge))
                 // #45: the hero Effort must honour the user's Effort scale like every other Effort read-out:
                 // the chosen scale (0–100 or WHOOP 0–21), one decimal on the compressed 0–21 axis.
                 HeroScoreCell(label: String(localized: "Effort"),
@@ -708,26 +716,13 @@ struct LiquidTodayView: View {
                               onGuide: { guideSection = .effort },
                               maxValue: effortScale == .whoop ? 21 : 100,
                               decimals: effortScale == .whoop ? 1 : 0,
-                              detailRoute: .metric(HeroRingMetric.effort), compact: true)
-                Rectangle().fill(StrandPalette.hairline).frame(width: NoopMetrics.hairlineWidth)
+                              detailRoute: .metric(HeroRingMetric.effort))
                 HeroScoreCell(label: String(localized: "Rest"), score: restScore, tint: StrandPalette.restColor,
                               animated: dataLoaded, onGuide: { guideSection = .rest },
-                              detailRoute: .metric(HeroRingMetric.rest), compact: true)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, NoopMetrics.space3)
-            .overlay(alignment: .top) { hairline }
-            .overlay(alignment: .bottom) { hairline }
-        }
-        .padding(.top, NoopMetrics.space3)
-        .overlay(alignment: .topTrailing) {
-            if let sourceLabel = heroSourceLabel {
-                SourceBadge("\(sourceLabel)", tint: StrandPalette.textSecondary)
-                    .fixedSize()
-                    .allowsHitTesting(false)
-                    .accessibilityLabel(Text("Source: \(sourceLabel)"))
+                              detailRoute: .metric(HeroRingMetric.rest))
             }
         }
+        .padding(.vertical, NoopMetrics.space3)
     }
 
     // MARK: - Heart rate
@@ -2163,7 +2158,8 @@ private struct PullOffsetKey: PreferenceKey {
 /// COUNTS UP to the value when data lands; tapping the gauge itself splashes (the number is
 /// hit-transparent so the tap reaches the vessel). The label row taps through to the scoring guide.
 private struct HeroScoreCell: View {
-    static let vesselDiameter: CGFloat = 200
+    /// Three across fit a 375pt-wide phone with the page margins.
+    static let vesselDiameter: CGFloat = 100
 
     let label: String
     let score: Double?            // on whatever scale the caller passes (nil = no data yet)
@@ -2182,8 +2178,6 @@ private struct HeroScoreCell: View {
     /// the same score land on the identical dossier rather than diverging. The LABEL keeps its own job:
     /// it opens the scoring guide, which is this screen's only route to that explainer.
     var detailRoute: TabRoute? = nil
-    /// Compact form for the two secondary scores: the label over a colour dot and the figure, no ring.
-    var compact = false
 
     /// The gauge, linked when there is somewhere to go.
     ///
@@ -2191,28 +2185,15 @@ private struct HeroScoreCell: View {
     /// as three stacked elements rather than a branch.
     @ViewBuilder
     private var gaugeView: some View {
-        let gauge = Group {
-            if compact {
-                HStack(spacing: 8) {
-                    Circle().fill(tint).frame(width: 8, height: 8)
-                    Text(score == nil ? "–" : spokenScore)
-                        .font(StrandFont.rounded(24, weight: .semibold))
-                        .foregroundStyle(StrandPalette.textPrimary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            } else {
-                LiquidScoreGauge(
-                    score: score,
-                    tint: tint,
-                    diameter: Self.vesselDiameter,
-                    animated: animated,
-                    maxValue: maxValue,
-                    decimals: decimals,
-                    tapPassesThrough: detailRoute != nil
-                )
-            }
-        }
+        let gauge = LiquidScoreGauge(
+            score: score,
+            tint: tint,
+            diameter: Self.vesselDiameter,
+            animated: animated,
+            maxValue: maxValue,
+            decimals: decimals,
+            tapPassesThrough: detailRoute != nil
+        )
         if let detailRoute {
             NavigationLink(value: detailRoute) { gauge }
                 .buttonStyle(LiquidPressStyle())
@@ -2235,8 +2216,8 @@ private struct HeroScoreCell: View {
     }
 
     var body: some View {
-        VStack(alignment: compact ? .leading : .center, spacing: compact ? 4 : 10) {
-            if !compact { gaugeView }
+        VStack(spacing: 10) {
+            gaugeView
             Button(action: onGuide) {
                 HStack(spacing: 3) {
                     // #74: one line, shrink-to-fit rather than wrap under large Dynamic Type (mirrors the
@@ -2251,9 +2232,8 @@ private struct HeroScoreCell: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("\(label), \(spokenScore). See how it is scored."))
-            if compact { gaugeView }
         }
-        .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+        .frame(maxWidth: .infinity)
     }
 }
 
