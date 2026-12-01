@@ -106,6 +106,8 @@ struct LiveView: View {
     /// Manual HRV snapshot (#127) — presents the "Take an HRV reading" screen as a sheet. Entry sits in
     /// the Session console and is only enabled while bonded (the reading needs the live R-R stream).
     @State private var showHRVSnapshot = false
+    /// Whether this appearance holds a count on the realtime stream (`AppModel.startRealtimeHR`).
+    @State private var tookRealtimeCount = false
     @State private var showEcgReading = false
 
     var body: some View {
@@ -162,7 +164,11 @@ struct LiveView: View {
             }
         }
         .onAppear { refreshLiveSession(); consumeActiveWorkoutRequest() }
-        .onDisappear { model.stopRealtimeHR() }
+        .onDisappear {
+            // Release only a count this appearance took. Opened with no strap it took none, and an
+            // unmatched stop here took the stream away from a running workout screen.
+            if tookRealtimeCount { model.stopRealtimeHR(); tookRealtimeCount = false }
+        }
         // A fresh bond/connection re-arms the BLE stream (Apple must re-send startRealtime on a new
         // connection) WITHOUT bumping the ref-count — `refreshLiveSession`'s `startRealtimeHR` already
         // counted this screen once on `.onAppear`, balanced by the single `stopRealtimeHR` above.
@@ -790,8 +796,14 @@ struct LiveView: View {
     /// battery reading. Balanced by the single `stopRealtimeHR()` on `.onDisappear`.
     private func refreshLiveSession() {
         guard activeConnection else { return }
-        model.startRealtimeHR()
+        takeRealtimeCount()
         model.getBattery()
+    }
+
+    private func takeRealtimeCount() {
+        guard !tookRealtimeCount else { return }
+        tookRealtimeCount = true
+        model.startRealtimeHR()
     }
 
     /// Honour a one-shot "Return to workout" from the Today indicator card: present the in-exercise screen
@@ -810,7 +822,9 @@ struct LiveView: View {
     /// these events can fire several times per appearance against the single `.onDisappear` release.
     private func reconnectLiveSession() {
         guard activeConnection else { return }
-        model.rearmRealtimeIfWanted()
+        // Live opened before the strap connected took no count on appear, so the re-arm below did nothing
+        // and the full stream never started on that visit: the first-run path, where you connect from here.
+        if tookRealtimeCount { model.rearmRealtimeIfWanted() } else { takeRealtimeCount() }
         model.getBattery()
     }
 }

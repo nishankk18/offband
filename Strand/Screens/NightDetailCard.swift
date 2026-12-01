@@ -29,6 +29,9 @@ struct NightDetailCard: View {
         // repo.days/repo.sleeps) — here we only read the memoized results.
         let perf  = model.performance
         let eff   = model.efficiency
+        // This night's own efficiency replaces the daily figure only when that figure is this night's too
+        // (present and not carried). Resolved once, so the tile and its "vs typical" caption cannot disagree.
+        let effLatest = (eff.latest != nil && eff.latestDay == nil ? nightEfficiencyPct : nil) ?? eff.latest
         let cons  = model.consistency
         let need  = model.hoursVsNeeded
         let rest  = model.restorative
@@ -65,8 +68,8 @@ struct NightDetailCard: View {
                 StatTile(
                     label: "Efficiency",
                     // A carried prior-day tile keeps its own stamped value; it is not this night's read.
-                    value: pctValue((eff.latestDay == nil ? nightEfficiencyPct : nil) ?? eff.latest),
-                    caption: tileCaption(latestDay: eff.latestDay, latest: eff.latest,
+                    value: pctValue(effLatest),
+                    caption: tileCaption(latestDay: eff.latestDay, latest: effLatest,
                                          typical: eff.typical, suffix: "%"),
                     accent: StrandPalette.statusPositive,
                     sparkline: spark(eff.series),

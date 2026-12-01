@@ -1532,7 +1532,7 @@ struct TodayView: View {
                 }
                 // Opt-in "looks like a workout?" suggestion (default OFF). Renders only when the
                 // Settings toggle is on AND the detector finds a recent unsaved, un-dismissed window.
-                AutoWorkoutCard()
+                AutoWorkoutCard(hostSpacing: NoopMetrics.sectionGap)
                 sourcesSection
             }
             #if os(iOS)

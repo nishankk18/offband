@@ -101,8 +101,8 @@ enum DataBackup {
 
         let fm = FileManager.default
         do {
-            // NSSavePanel already handled the "replace existing?" confirmation; clear the target.
-            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+            // NSSavePanel already handled the "replace existing?" confirmation. The old file is cleared
+            // inside `writeVerifiedBackupZip`, only once the new snapshot is known to be good.
             // Reading the whole SQLite and DEFLATE-compressing it is multi-second on a big library
             // (and #1014 added a quick_check read of the whole file first); run it off the main
             // actor so the UI never beach-balls. Only file paths cross the hop.
@@ -249,6 +249,8 @@ enum DataBackup {
         if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: snapshot.path) {
             throw ExportIntegrityFailure(complaint: complaint)
         }
+        // Cleared only now: a snapshot that fails (a full disk) must not cost the backup already there.
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
         try writeBackupZip(dbURL: snapshot, to: dest, settingsJSON: settingsJSON, manifestJSON: currentManifestJSON())
         switch verifyWrittenBackup(at: dest) {
         case .intact:
@@ -511,7 +513,16 @@ enum DataBackup {
                 .appendingPathComponent("whoop-replaced-\(timestamp()).sqlite")
             if fm.fileExists(atPath: dbURL.path) {
                 if fm.fileExists(atPath: sidecar.path) { try fm.removeItem(at: sidecar) }
-                try fm.copyItem(at: dbURL, to: sidecar)
+                // A snapshot reads through the write-ahead log, so the rollback copy holds everything
+                // committed up to this moment. A plain copy of the main file misses whatever is still in
+                // the log, which the next lines delete. The copy is the fallback for a store that will
+                // not open at all.
+                do {
+                    try WhoopStore.writeSnapshot(ofDatabaseAt: dbPath, to: sidecar.path)
+                } catch {
+                    removeIfPresent(sidecar)
+                    try fm.copyItem(at: dbURL, to: sidecar)
+                }
             } else {
                 // Nothing to preserve (fresh install); report a placeholder so the message reads sensibly.
                 sidecar = dbURL

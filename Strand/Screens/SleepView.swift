@@ -135,6 +135,12 @@ struct SleepView: View {
     @AppStorage(SleepLayoutPrefs.orderKey) private var sleepSectionOrderRaw = ""
     @AppStorage(SleepLayoutPrefs.hiddenKey) private var sleepHiddenSectionsRaw = ""
     @State private var showSleepCustomize = false
+    /// The hero sits on the night scene only while it is on; with it off the hero is on the plain canvas,
+    /// where the scene's white text was unreadable in light mode.
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
+    private func heroText(_ onScene: Double, _ plain: Color = StrandPalette.textPrimary) -> Color {
+        showDayCycleBackground ? Color.white.opacity(onScene) : plain
+    }
 
     /// The analytical cards to render, in saved order minus the hidden set.
     private var sleepVisibleSections: [SleepSection] {
@@ -535,8 +541,8 @@ struct SleepView: View {
         VStack(spacing: 0) {
             Text("Sleep")
                 .font(StrandFont.rounded(24, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.96))
-                .shadow(color: .black.opacity(0.35), radius: 5, y: 1)
+                .foregroundStyle(heroText(0.96))
+                .shadow(color: .black.opacity(showDayCycleBackground ? 0.35 : 0), radius: 5, y: 1)
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
 
@@ -549,13 +555,14 @@ struct SleepView: View {
                         diameter: 184,
                         animated: true,
                         captionText: String(localized: "of 100"),
-                        numberColor: Color.white.opacity(0.98),
-                        captionColor: Color.white.opacity(0.52)
+                        numberColor: heroText(0.98),
+                        captionColor: heroText(0.52, StrandPalette.textSecondary),
+                        textShadow: showDayCycleBackground
                     )
                     Text(sleepScoreWord(score))
                         .font(StrandFont.subhead.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.90))
-                        .shadow(color: .black.opacity(0.30), radius: 2, y: 1)
+                        .foregroundStyle(heroText(0.90))
+                        .shadow(color: .black.opacity(showDayCycleBackground ? 0.30 : 0), radius: 2, y: 1)
                 }
                 .padding(.top, 8)
                 .accessibilityElement(children: .ignore)
@@ -566,11 +573,11 @@ struct SleepView: View {
                         value: night.stages.asleep,
                         format: { durationText($0) },
                         font: StrandFont.number(42),
-                        color: Color.white.opacity(0.96)
+                        color: heroText(0.96)
                     )
                     Text("asleep last night")
                         .font(StrandFont.subhead)
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(heroText(0.72, StrandPalette.textSecondary))
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 4)
@@ -2529,7 +2536,7 @@ struct SleepMarkCard: View {
                     HStack(spacing: NoopMetrics.gap) {
                         // Routed through the unified NoopButton system so the two marks sit identically
                         // (sentence-case label, leading icon at 8pt, controlHeight=48, no glow).
-                        NoopButton("Going to sleep", systemImage: "moon.zzz.fill",
+                        NoopButton("Going to bed", systemImage: "moon.zzz.fill",
                                    kind: .secondary, fullWidth: true) { logMark(.bedtime) }
                             .accessibilityLabel("Log going to sleep")
 

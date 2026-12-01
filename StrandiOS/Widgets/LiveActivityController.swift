@@ -134,18 +134,18 @@ final class LiveActivityController {
         // The switch (#336) and the gym banner on screen end it; nothing that passes does (`LiveHRBannerLifecycle`).
         let now = Date()
         let workoutRunning = model?.activeWorkout != nil
-        let switchOn = UnitPrefs.liveActivityEnabled() && workoutRunning
+        let switchOn = UnitPrefs.liveActivityEnabled()
         let age = startedAt.map { now.timeIntervalSince($0) }
         let step = LiveHRBannerLifecycle.step(
-            switchOn: switchOn, standsAside: standsAside, linkUp: connected,
+            switchOn: switchOn, workoutRunning: workoutRunning, standsAside: standsAside, linkUp: connected,
             showing: activity != nil, age: age, appActive: appActive)
         switch step {
         case .nothing: return
         case .end:
             guard !isEnding else { return }
             isEnding = true
-            log(switchOn ? "ended: the Lift Log banner takes its place"
-                : workoutRunning ? "ended: its switch is off" : "ended: no workout is running")
+            log(!switchOn ? "ended: its switch is off"
+                : workoutRunning ? "ended: the Lift Log banner takes its place" : "ended: no workout is running")
             Task { await end() }
             return
         case .start, .push, .renew: break

@@ -30,12 +30,14 @@ enum LiveHRBannerLifecycle {
     /// A banner older than this is replaced by a fresh one while NOOP is on screen.
     static let renewAfter: TimeInterval = 60 * 60
 
+    /// `workoutRunning`: this build shows the banner only during a workout, so it is not in the Dynamic Island
+    /// and on the Lock Screen all day. No workout ends it exactly as its switch does.
     /// `showing`: a banner exists, started `age` ago (nil when NOOP does not know, which counts as old).
     /// `standsAside`: the Lift Log banner is on screen. `linkUp`: the strap is connected. `appActive`: NOOP is on
     /// screen, the only time iOS lets it start a banner.
-    static func step(switchOn: Bool, standsAside: Bool, linkUp: Bool, showing: Bool, age: TimeInterval?,
-                     appActive: Bool) -> Step {
-        guard switchOn, !standsAside else { return showing ? .end : .nothing }
+    static func step(switchOn: Bool, workoutRunning: Bool, standsAside: Bool, linkUp: Bool, showing: Bool,
+                     age: TimeInterval?, appActive: Bool) -> Step {
+        guard switchOn, workoutRunning, !standsAside else { return showing ? .end : .nothing }
         if showing { return appActive && (age ?? .infinity) >= renewAfter ? .renew : .push }
         return linkUp && appActive ? .start : .nothing
     }

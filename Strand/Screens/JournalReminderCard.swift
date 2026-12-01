@@ -33,9 +33,16 @@ struct JournalReminderCard: View {
         // A `.task` on a Group whose only child is conditional attaches to nothing while that child is
         // absent, and `loggedDays` starts nil, so the load never ran and the card never appeared. The
         // zero-height anchor gives the task a view to live on. Same defect as AutoWorkoutCard. Refs #2030
+        // Mounted only while the reminder is on: an anchor left in the host stack would take a gap of its own.
+        if reminderEnabled {
+            anchored
+        }
+    }
+
+    private var anchored: some View {
         ZStack(alignment: .top) {
             Color.clear.frame(height: 0)
-            if reminderEnabled, let logged = loggedDays {
+            if let logged = loggedDays {
                 card(logged)
             }
         }

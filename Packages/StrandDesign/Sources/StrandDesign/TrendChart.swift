@@ -8,7 +8,14 @@ import SwiftUI
 /// (Refs #1342).
 public enum ChartScrubGate {
     public static var lastScrubAt = Date.distantPast
-    public static var isRecent: Bool { Date().timeIntervalSince(lastScrubAt) < 0.3 }
+    /// A finger resting on a bar sends no change, so the time since the last one cannot tell a held scrub
+    /// from a finished one. Set while the scrub is down; it lapses after ten seconds in case a cancelled
+    /// drag never reports its end, so it can never leave the swipes dead.
+    public static var isScrubbing = false
+    public static var isRecent: Bool {
+        let idle = Date().timeIntervalSince(lastScrubAt)
+        return idle < 0.3 || (isScrubbing && idle < 10)
+    }
 }
 import Charts
 
@@ -510,12 +517,19 @@ public struct TrendChart: View {
                     .onChanged { value in
                         guard showsHover, showsBars else { return }
                         ChartScrubGate.lastScrubAt = Date()
+                        ChartScrubGate.isScrubbing = true
                         let x = min(max(value.location.x, plot.minX), plot.maxX)
                         selectedPoint = nearestPoint(toX: x, proxy: proxy, plot: plot)
                         holdingBar = true
                         hoverX = largeSelection ? nil : x
                     }
-                    .onEnded { _ in holdingBar = false; hoverX = nil },
+                    .onEnded { _ in
+                        holdingBar = false; hoverX = nil
+                        // The ancestor swipes end on this same lift, in either order: stamp for the one
+                        // that ends after this, and hold the flag one turn for the one that ends before.
+                        ChartScrubGate.lastScrubAt = Date()
+                        DispatchQueue.main.async { ChartScrubGate.isScrubbing = false }
+                    },
                     including: showsHover && showsBars ? .all : .none)
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     guard showsHover else { return }

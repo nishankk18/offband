@@ -4556,7 +4556,12 @@ public final class BLEManager: NSObject, ObservableObject {
         if reportsResult {
             beginEcgProbeRun(clearingSteps: true, keepingEvidence: captureStillListening)
         } else {
+            // No report is wanted, so the one already queued by the capture is cancelled too. Left alive it
+            // rendered up to a minute later and opened the Devices result sheet for a screen long closed.
             ecgProbeSteps = []
+            ecgProbeRunToken &+= 1
+            ecgProbeDeadline = nil
+            state.ecgProbe = nil
         }
         log("ECG probe: stopping ECG data generation and both streams")
         sendEcgCommand(.toggleLabradorDataGeneration, arg: Whoop5Ecg.ControlSignal.stop.rawValue)
@@ -4691,6 +4696,8 @@ public final class BLEManager: NSObject, ObservableObject {
         guard frame.count >= 12, let packet = Whoop5Ecg.r17FromFrame(frame) else { return }
         ecgProbePacketsSeen += 1
         state.ecgPackets.send(packet)
+        // A subscriber may have stopped the capture on this very packet; a stopped run takes no verdict.
+        guard ecgProbeArmed else { return }
         // A TERMINAL frame is kept even past the cap, and ends the run on a grace period rather than on
         // the frame itself. Both halves come from #891: the result, average HR and reason mask populate
         // only on that frame, so the old flat cap kept seconds 1 to 12 and discarded the one frame that

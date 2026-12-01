@@ -584,7 +584,8 @@ struct StressView: View {
         } else if let delta, abs(delta) >= 0.5 {
             let up = delta > 0
             let isStressful = (up == higherIsStress)
-            deltaText = String(localized: "\(up ? "+" : "−")\(Int(abs(delta).rounded())) vs base")
+            // The section header already says "vs 30-day baseline"; repeating it here clipped the chip.
+            deltaText = "\(up ? "+" : "−")\(Int(abs(delta).rounded()))"
             deltaColor = isStressful ? StrandPalette.statusWarning : StrandPalette.statusPositive
         } else {
             deltaText = String(localized: "at baseline")
@@ -704,7 +705,7 @@ struct StressView: View {
     // MARK: Empty state
 
     private var emptyState: some View {
-        ComingSoon(what: "No stress history yet. Import your WHOOP export in Data Sources to see it.")
+        ComingSoon(what: "No stress score yet. It builds from your strap after about four nights of wear. Importing a WHOOP export in Data Sources adds your history straight away.")
     }
 }
 
@@ -731,9 +732,8 @@ private struct StressHeroGauge: View {
                     value: score,
                     format: { StressTrace.formatLevel($0) },
                     font: StrandFont.rounded(34, weight: .bold),
-                    color: .white
+                    color: StrandPalette.textPrimary   // the ring is flat now: white had no fill behind it
                 )
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                 Text("of 3")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textSecondary)
@@ -888,9 +888,11 @@ struct StressModel {
         let rhrBase = baseline.filter { $0.day >= rhrFrom }.compactMap { $0.restingHr }.map(Double.init)
         let hrvBase = baseline.filter { $0.day >= hrvFrom }.compactMap { $0.avgHrv }
 
-        let meanRHR = StressMath.mean(rhrBase)
+        // A baseline of one or two nights has almost no spread, so any ordinary reading scored as an
+        // extreme. Below the seed count there is no baseline yet, the same gate Charge and Today apply.
+        let meanRHR = rhrBase.count >= Baselines.minNightsSeed ? StressMath.mean(rhrBase) : nil
         let sdRHR   = StressMath.std(rhrBase, mean: meanRHR)
-        let meanHRV = StressMath.mean(hrvBase)
+        let meanHRV = hrvBase.count >= Baselines.minNightsSeed ? StressMath.mean(hrvBase) : nil
         let sdHRV   = StressMath.std(hrvBase, mean: meanHRV)
 
         let rhrT = today.restingHr.map(Double.init)

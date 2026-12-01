@@ -17,6 +17,10 @@ struct AutoWorkoutCard: View {
 
     @EnvironmentObject var repo: Repository
 
+    /// The spacing of the stack this card sits in. With no suggestion to show, the anchor below is still a
+    /// child of that stack and would be given a gap of its own, so it takes this much back.
+    var hostSpacing: CGFloat = 0
+
     /// Whether the toggle is on. Read here too so the card disappears the instant it's switched off.
     @AppStorage(PuffinExperiment.autoDetectWorkoutsKey) private var autoDetectEnabled = false
 
@@ -38,6 +42,7 @@ struct AutoWorkoutCard: View {
                     card(for: w)
                 }
             }
+            .padding(.bottom, handledThisSession || candidate == nil ? -hostSpacing : 0)
             // Re-scan whenever the data refreshes (a sync bumps refreshSeq) or the toggle flips on.
             .task(id: AutoWorkoutLoadKey(seq: repo.refreshSeq, enabled: autoDetectEnabled)) {
                 await reload()

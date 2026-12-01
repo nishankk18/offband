@@ -35,6 +35,9 @@ public struct Whoop5EcgReading: Equatable, Sendable, Codable {
     /// Fold one packet. A packet whose sequence is not after the last one is ignored, so a retransmit
     /// cannot double a stretch of trace.
     public mutating func append(_ p: LabradorR17) {
+        // The strap repeats its terminal frame, so one from the reading before can arrive first. Taking it
+        // would end this reading before it began, and its sequence number would shut out the real packets.
+        if lastSequence == nil, p.isTerminal || p.isInvalid { return }
         if let last = lastSequence {
             guard p.sequence > last else { return }
             if p.sequence != last + 1 { sequenceBreaks += 1 }

@@ -8,10 +8,10 @@ import XCTest
 /// `MoreSectionPrefs` twin (same key suffix, same CSV encoding, same Insights+Body default).
 final class MoreSectionPrefsTests: XCTestCase {
 
-    func testFreshInstallDefaultsToInsightsAndBody() {
-        // The seed: Insights + Body open at rest, Data + App collapsed.
-        XCTAssertEqual(MoreSectionPrefs.defaultExpanded, ["Insights", "Body"])
-        XCTAssertEqual(MoreSectionPrefs.decode(MoreSectionPrefs.defaultCSV), ["Insights", "Body"])
+    func testFreshInstallOpensEveryGroup() {
+        // The seed: every group open, so Backup and Settings are not hidden behind a collapsed header.
+        XCTAssertEqual(MoreSectionPrefs.defaultExpanded, ["Insights", "Body", "Data", "App"])
+        XCTAssertEqual(MoreSectionPrefs.decode(MoreSectionPrefs.defaultCSV), ["Insights", "Body", "Data", "App"])
     }
 
     func testKeyMatchesAndroidSuffix() {

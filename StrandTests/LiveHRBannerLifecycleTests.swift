@@ -5,11 +5,19 @@ import XCTest
 /// only while it is on screen, so every end NOOP made on its own left the Lock Screen without it until NOOP was opened.
 final class LiveHRBannerLifecycleTests: XCTestCase {
 
-    private func step(switchOn: Bool = true, standsAside: Bool = false, linkUp: Bool = true,
-                      showing: Bool = true, age: TimeInterval? = 60,
+    private func step(switchOn: Bool = true, workoutRunning: Bool = true, standsAside: Bool = false,
+                      linkUp: Bool = true, showing: Bool = true, age: TimeInterval? = 60,
                       appActive: Bool = false) -> LiveHRBannerLifecycle.Step {
-        LiveHRBannerLifecycle.step(switchOn: switchOn, standsAside: standsAside, linkUp: linkUp,
-                                   showing: showing, age: age, appActive: appActive)
+        LiveHRBannerLifecycle.step(switchOn: switchOn, workoutRunning: workoutRunning, standsAside: standsAside,
+                                   linkUp: linkUp, showing: showing, age: age, appActive: appActive)
+    }
+
+    /// This build: no workout, no banner. Ending the workout ends it even with NOOP in the background, and
+    /// opening NOOP with the strap connected does not bring it back.
+    func testItShowsOnlyWhileAWorkoutIsRunning() {
+        XCTAssertEqual(step(workoutRunning: false), .end)
+        XCTAssertEqual(step(workoutRunning: false, showing: false, appActive: true), .nothing)
+        XCTAssertEqual(step(workoutRunning: true, showing: false, appActive: true), .start)
     }
 
     /// A dropped link of any length and a strap that is not measuring show the dash, on screen or not; the number comes

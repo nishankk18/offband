@@ -45,4 +45,14 @@ final class StressModelCarryTests: XCTestCase {
         XCTAssertEqual(model?.score ?? -1, 2.5, accuracy: 0.001,
                        "the latest day's stored stress must win over a carry")
     }
+
+    /// Two nights have almost no spread, so an ordinary reading scored as an extreme ("High" from a 55 after
+    /// 52 and 53). Below the seed count there is no baseline, and so no score, until the fourth night.
+    func testNoScoreUntilTheBaselineHasItsSeedNights() {
+        let twoNights = [day("2026-07-01", rhr: 52, hrv: 60), day("2026-07-02", rhr: 53, hrv: 61)]
+        XCTAssertNil(StressModel(days: twoNights + [day("2026-07-03", rhr: 55, hrv: 58)], stored: []))
+
+        let fourNights = twoNights + [day("2026-07-03", rhr: 54, hrv: 59), day("2026-07-04", rhr: 52, hrv: 62)]
+        XCTAssertNotNil(StressModel(days: fourNights + [day("2026-07-05", rhr: 55, hrv: 58)], stored: []))
+    }
 }

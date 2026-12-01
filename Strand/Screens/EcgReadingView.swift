@@ -29,22 +29,32 @@ enum EcgReadingStore {
     }
 
     /// Newest first. File names sort by time because they start with an ISO 8601 stamp.
-    static func list() -> [URL] {
-        guard let dir = directory,
+    static func list(in dir: URL? = directory) -> [URL] {
+        guard let dir,
               let urls = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
         else { return [] }
         return urls.filter { $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
 
-    static func save(_ reading: Whoop5EcgReading, takenAt: Date) throws {
-        guard let dir = directory else { throw CocoaError(.fileNoSuchFile) }
+    static func save(_ reading: Whoop5EcgReading, takenAt: Date, in dir: URL? = directory) throws {
+        guard let dir else { throw CocoaError(.fileNoSuchFile) }
         let stamp = ISO8601DateFormatter().string(from: takenAt).replacingOccurrences(of: ":", with: "-")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(Saved(takenAt: takenAt, sampleRateHz: Whoop5EcgReading.sampleRateHz,
                                             reading: reading))
         try data.write(to: dir.appendingPathComponent("\(stamp) ecg.json"), options: .atomic)
+    }
+
+    /// When a saved reading was taken, from its file name, so the list need not open every file.
+    static func takenAt(_ url: URL) -> Date? {
+        let stamp = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: " ecg", with: "")
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd'T'HH-mm-ss'Z'"
+        return parser.date(from: stamp)
     }
 
     static func load(_ url: URL) -> Saved? {
@@ -68,6 +78,11 @@ struct EcgReadingView: View {
     @State private var saved = EcgReadingStore.list()
     @State private var pendingWrist: Whoop5Ecg.WristSelection?
     @State private var saveError: String?
+    /// The Bluetooth layer's own account of a capture that produced no trace: what the strap answered.
+    @State private var strapReport: String?
+    @State private var confirmingEnable = false
+    /// A finished reading that is neither saved nor discarded. Nothing may replace it until one is chosen.
+    private var hasUnsaved: Bool { !running && !reading.samples.isEmpty && showingSaved == nil }
 
     /// The capture window the BLE layer listens for, plus its terminal grace. Past it no packet reaches
     /// this screen, so a reading still open then is ended rather than left spinning.
@@ -81,14 +96,30 @@ struct EcgReadingView: View {
         if !model.isWhoop5MG { return "This needs a WHOOP MG. The connected strap has not identified itself as one." }
         if !live.encryptedBond { return "The strap is on the live-heart-rate link only. ECG needs the full bonded connection." }
         if !ecgEnabled { return "Turn on ECG commands below to start." }
+        // Starting a capture stops a history sync in flight, with nothing on screen to say so.
+        if live.backfilling { return "The strap is syncing its history. Wait for that to finish." }
+        if hasUnsaved { return "Save or discard this reading first." }
         return nil
     }
 
     var body: some View {
-        ScreenScaffold(title: "ECG", subtitle: "A 30-second reading from the MG's clasp contacts",
+        ScreenScaffold(title: "ECG", subtitle: "A short reading from the MG's clasp contacts",
                        trailing: { closeButton }) {
             traceCard
             if running || !reading.samples.isEmpty { statusCard }
+            if let strapReport, reading.samples.isEmpty, !running {
+                NoopCard {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No trace arrived. This is what the strap answered:")
+                            .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                        Text(verbatim: strapReport)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             controls
             setupCard
             if !saved.isEmpty { savedCard }
@@ -101,7 +132,17 @@ struct EcgReadingView: View {
         }
         // The capture also raises the Devices probe report; this screen is the report here.
         .onChangeCompat(of: live.ecgProbe) { text in
-            if text != nil { model.clearEcgProbe() }
+            guard let text else { return }
+            model.clearEcgProbe()
+            // The report arrives when the listen window closes. With no trace by then, it is the only
+            // account of why, so it is shown rather than leaving "Waiting for the strap" until the give-up.
+            if running, reading.samples.isEmpty, text != BLEManager.ecgProbeWaiting {
+                stop()
+                strapReport = text
+            }
+        }
+        .onChangeCompat(of: live.connected) { connected in
+            if !connected && running { stop() }
         }
         .onChangeCompat(of: ecgEnabled) { on in
             if !on && running { stop() }
@@ -112,6 +153,12 @@ struct EcgReadingView: View {
             if !Task.isCancelled && running { stop() }
         }
         .onDisappear { if running { stop() } }
+        .confirmationDialog("Turn on ECG commands?", isPresented: $confirmingEnable, titleVisibility: .visible) {
+            Button("Turn on") { ecgEnabled = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("NOOP will send the strap its ECG start and stop commands when you tap Start reading or Stop. This is experimental and has not been checked on hardware by this project.")
+        }
         .confirmationDialog("Write this wrist to the strap?", isPresented: Binding(
             get: { pendingWrist != nil }, set: { if !$0 { pendingWrist = nil } }), titleVisibility: .visible) {
             Button("Write to strap") {
@@ -193,7 +240,7 @@ struct EcgReadingView: View {
         var parts = ["\(Int(reading.durationSeconds.rounded())) s recorded"]
         if let hr = reading.averageHR { parts.append("strap average \(hr) bpm") }
         if reading.sequenceBreaks > 0 { parts.append("\(reading.sequenceBreaks) break(s) in the trace") }
-        if !reading.isComplete && showingSaved == nil { parts.append("ended before the strap finished") }
+        if !reading.isComplete { parts.append("ended before the strap finished") }
         return parts.joined(separator: " · ")
     }
 
@@ -217,7 +264,7 @@ struct EcgReadingView: View {
                 if let blocker {
                     Text(blocker).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                 } else {
-                    Text("Rest your arm on a table. Touch the two contacts on the clasp with the thumb and index finger of your other hand, and hold still for 30 seconds.")
+                    Text("Rest your arm on a table. Tap Start, then straight away touch the two contacts on the clasp with the thumb and index finger of your other hand. Hold still until Progress reaches 100%, about 40 seconds.")
                         .font(StrandFont.caption)
                         .foregroundStyle(StrandPalette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -240,7 +287,8 @@ struct EcgReadingView: View {
     private var setupCard: some View {
         NoopCard {
             VStack(alignment: .leading, spacing: NoopMetrics.space3) {
-                Toggle(isOn: $ecgEnabled) {
+                Toggle(isOn: Binding(get: { ecgEnabled },
+                                     set: { if $0 { confirmingEnable = true } else { ecgEnabled = false } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ECG commands").font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
                         Text("Lets NOOP send the strap its ECG start and stop commands. Experimental.")
@@ -268,19 +316,22 @@ struct EcgReadingView: View {
                 ForEach(saved, id: \.self) { url in
                     HStack(spacing: NoopMetrics.space3) {
                         Button { open(url) } label: {
-                            Text(url.deletingPathExtension().lastPathComponent)
+                            Text(verbatim: EcgReadingStore.takenAt(url)?.formatted(date: .abbreviated, time: .shortened)
+                                 ?? url.deletingPathExtension().lastPathComponent)
                                 .font(StrandFont.body)
                                 .foregroundStyle(StrandPalette.textPrimary)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(running || hasUnsaved)
                         ShareLink(item: url) {
                             Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Share reading")
                         Button(role: .destructive) {
-                            try? FileManager.default.removeItem(at: url)
+                            do { try FileManager.default.removeItem(at: url) }
+                            catch { saveError = "Could not delete the reading: \(error.localizedDescription)" }
                             saved = EcgReadingStore.list()
                         } label: {
                             Image(systemName: "trash").frame(width: 44, height: 44)
@@ -308,6 +359,7 @@ struct EcgReadingView: View {
         reading = Whoop5EcgReading()
         showingSaved = nil
         saveError = nil
+        strapReport = nil
         running = true
         startedAt = Date()
         ScreenIdle.keepAwake(true)
@@ -333,7 +385,12 @@ struct EcgReadingView: View {
     }
 
     private func open(_ url: URL) {
-        guard !running, let file = EcgReadingStore.load(url) else { return }
+        guard !running, !hasUnsaved else { return }
+        guard let file = EcgReadingStore.load(url) else {
+            saveError = "Could not open that reading. The file may be damaged."
+            return
+        }
+        saveError = nil
         reading = file.reading
         showingSaved = file.takenAt
     }

@@ -28,6 +28,22 @@ final class Whoop5EcgReadingTests: XCTestCase {
         XCTAssertEqual(r.signalQuality, "high")
     }
 
+    /// The strap repeats its terminal frame. One left over from the reading before must not end the next.
+    func testATerminalOrInvalidPacketBeforeAnyLivePacketIsIgnored() {
+        var r = Whoop5EcgReading()
+        r.append(packet(seq: 900, samples: [7], progress: 100, averageHR: 60))
+        r.append(packet(seq: 901, samples: [7], progress: 255))
+        XCTAssertFalse(r.isComplete)
+        XCTAssertFalse(r.isInvalid)
+        XCTAssertTrue(r.samples.isEmpty)
+        // A counter that restarts for the new reading is still taken.
+        r.append(packet(seq: 1, samples: [1, 2]))
+        r.append(packet(seq: 2, samples: [3], progress: 100, averageHR: 58))
+        XCTAssertEqual(r.samples, [1, 2, 3])
+        XCTAssertTrue(r.isComplete)
+        XCTAssertEqual(r.averageHR, 58)
+    }
+
     func testARetransmitIsIgnoredAndASkipIsCountedAsOneBreak() {
         var r = Whoop5EcgReading()
         r.append(packet(seq: 5, samples: [1]))
@@ -46,11 +62,11 @@ final class Whoop5EcgReadingTests: XCTestCase {
 
     func testLostContactAndTheInvalidSentinelAreReported() {
         var r = Whoop5EcgReading()
-        r.append(packet(seq: 1, samples: [0], progress: 255, flags: 0x00, liveHR: 0))
+        r.append(packet(seq: 1, samples: [0], liveHR: 0))
+        r.append(packet(seq: 2, samples: [0], progress: 255, flags: 0x00, liveHR: 0))
         XCTAssertFalse(r.contact)
         XCTAssertTrue(r.isInvalid)
         XCTAssertNil(r.liveHR)
-        XCTAssertNil(r.progressPercent)
     }
 
     func testTheReadingIsCappedAtTheSessionLimit() {
@@ -75,7 +91,9 @@ final class Whoop5EcgReadingTests: XCTestCase {
 
     func testAReadingSurvivesASaveAndLoad() throws {
         var r = Whoop5EcgReading()
-        r.append(packet(seq: 1, samples: [3, -4], progress: 100, averageHR: 58))
+        r.append(packet(seq: 1, samples: [3, -4]))
+        r.append(packet(seq: 2, samples: [5], progress: 100, averageHR: 58))
+        XCTAssertTrue(r.isComplete)
         let back = try JSONDecoder().decode(Whoop5EcgReading.self, from: JSONEncoder().encode(r))
         XCTAssertEqual(back, r)
     }

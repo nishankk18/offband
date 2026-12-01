@@ -19,9 +19,9 @@ enum MoreSectionPrefs {
     /// The `@AppStorage` / UserDefaults key. The Android twin namespaces this as `noop.more.expandedSections`.
     static let storageKey = "more.expandedSections"
 
-    /// Groups open by default at first run; Data + App collapse to just their header so the list reads
-    /// shorter at rest without dropping a single row. Mirrors the Android `defaultExpanded` flags.
-    static let defaultExpanded: Set<String> = ["Insights", "Body"]
+    /// Groups open by default at first run. This build opens all four: collapsed, Data and App hid Backup,
+    /// Data Sources and Settings behind two small headers, the rows a new owner needs first.
+    static let defaultExpanded: Set<String> = ["Insights", "Body", "Data", "App"]
 
     /// The default expressed as the stored CSV (sorted, so the seed string is deterministic and testable).
     static var defaultCSV: String { encode(defaultExpanded) }

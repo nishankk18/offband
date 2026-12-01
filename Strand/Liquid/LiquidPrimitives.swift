@@ -505,6 +505,9 @@ struct LiquidScoreGauge: View {
     var captionText: String? = nil
     var numberColor: Color = StrandPalette.textPrimary
     var captionColor: Color = StrandPalette.textTertiary
+    /// A soft shadow under the number, for a gauge drawn over a photo. Off on the plain canvas, where it
+    /// showed as a grey smudge around the number in light mode.
+    var textShadow: Bool = false
     /// Forwarded to `LiquidVessel` so a gauge inside a link still splashes AND still navigates (#1995).
     var tapPassesThrough: Bool = false
 
@@ -534,7 +537,7 @@ struct LiquidScoreGauge: View {
                 }
             }
             .foregroundStyle(numberColor)
-            .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
+            .shadow(color: .black.opacity(textShadow ? 0.5 : 0), radius: 6, y: 1)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .allowsHitTesting(false)

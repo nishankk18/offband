@@ -60,6 +60,34 @@ final class BackupSyncRoundTripTests: XCTestCase {
                        "Restored DB should hold exactly the backed-up rows")
     }
 
+    /// A restore replaces the live store and keeps a copy of what it replaced. The store is open while
+    /// that happens, so its newest rows are still in the write-ahead log, not in the main file. The kept
+    /// copy must hold them: it is the only way back from a restore of the wrong backup.
+    func testTheCopyKeptByARestoreHoldsRowsStillInTheWriteAheadLog() throws {
+        let liveDB = tmp.appendingPathComponent("live.sqlite")
+        var open: OpaquePointer?
+        guard sqlite3_open(liveDB.path, &open) == SQLITE_OK else { throw TestError("open failed") }
+        defer { sqlite3_close(open) }
+        try exec(open, "PRAGMA journal_mode=WAL")
+        try exec(open, "PRAGMA wal_autocheckpoint=0")   // nothing reaches the main file by itself
+        try exec(open, "CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)")
+        try exec(open, "INSERT INTO grdb_migrations (identifier) VALUES ('v1')")
+        try exec(open, "CREATE TABLE device (id TEXT NOT NULL PRIMARY KEY)")
+        try exec(open, "INSERT INTO device (id) VALUES ('only-in-the-log')")
+
+        let sourceDB = tmp.appendingPathComponent("source.sqlite")
+        try makeNoopDatabase(at: sourceDB, deviceRows: ["from-the-backup"])
+        let backup = tmp.appendingPathComponent(BackupSync.snapshotName(1_782_000_000_000))
+        try DataBackup.writeBackupForTesting(databaseAt: sourceDB, to: backup)
+
+        guard case .imported = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path) else {
+            return XCTFail("Restore should succeed")
+        }
+        let kept = try XCTUnwrap(try FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasPrefix("whoop-replaced-") && $0.pathExtension == "sqlite" })
+        XCTAssertEqual(try deviceRows(in: kept), ["only-in-the-log"])
+    }
+
     // MARK: - Settings round trip (#1000: restore brings back weight/height/settings)
 
     func testBackupWithSettingsRestoresSettingsAfterDbSwap() throws {
