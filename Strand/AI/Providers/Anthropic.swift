@@ -31,13 +31,19 @@ struct AnthropicClient: AIProviderClient {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let json = try await performRequest(req, session: session)
-        guard let content = json["content"] as? [[String: Any]],
-              let first = content.first,
-              let text = (first["text"] as? String)?
-                  .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+        guard let text = Self.replyText(json) else {
             throw emptyReplyError(json)   // #1074: surface the provider's real error if the 200 body has one
         }
         return text
+    }
+
+    /// Pure: the reply's text blocks joined, or nil when there are none. Models that think by default
+    /// put a `thinking` block first, so reading only the first block reported their replies as empty.
+    static func replyText(_ json: [String: Any]) -> String? {
+        guard let content = json["content"] as? [[String: Any]] else { return nil }
+        let text = content.compactMap { $0["text"] as? String }.joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// K1: Stream via `stream: true`. Anthropic SSE uses typed events; we extract `content_block_delta`

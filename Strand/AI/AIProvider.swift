@@ -8,6 +8,8 @@ enum AIProvider: String, CaseIterable, Identifiable {
     case anthropic
     case gemini
     case custom
+    /// Apple's model built into the device (Foundation Models). No key, no network.
+    case onDevice
 
     var id: String { rawValue }
 
@@ -17,15 +19,17 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .anthropic: return "Anthropic"
         case .gemini:    return "Google Gemini"
         case .custom:    return "Custom (OpenAI-compatible)"
+        case .onDevice:  return "On-device"
         }
     }
 
     var defaultModel: String {
         switch self {
-        case .openAI:    return "gpt-5-mini"
-        case .anthropic: return "claude-sonnet-4-6"
+        case .openAI:    return "gpt-6.2-sol"
+        case .anthropic: return "claude-sonnet-5-5"
         case .gemini:    return "gemini-flash-latest"   // stable alias → current Flash, no version churn (#400)
         case .custom:    return ""   // the user picks the model their server serves
+        case .onDevice:  return AIProvider.onDeviceModelLabel
         }
     }
 
@@ -44,26 +48,21 @@ enum AIProvider: String, CaseIterable, Identifiable {
             // `max_completion_tokens` and no temperature (see AiCoach's modernParams leg). The cost
             // is one extra round trip on the first message, not a per-model table to maintain.
             return [
+                "gpt-6.2-astra",
+                "gpt-6.2-sol",
+                "gpt-6.1-terra",
+                "gpt-6-luna",
                 "gpt-5",
-                "gpt-5-mini",
-                "gpt-5-nano",
-                "gpt-4.1",
-                "gpt-4.1-mini",
-                "gpt-4.1-nano",
-                "gpt-4o",
-                "gpt-4o-mini",
-                "o3",
-                "o4-mini"
+                "gpt-5-mini"
             ]
         case .anthropic:
             return [
-                "claude-opus-4-8",
+                "claude-fable-5-2",
+                "claude-opus-5-5",
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5",
                 "claude-sonnet-4-6",
-                "claude-haiku-4-5-20251001",
-                "claude-3-7-sonnet-latest",
-                "claude-3-5-sonnet-latest",
-                "claude-3-5-haiku-latest",
-                "claude-3-opus-latest"
+                "claude-haiku-4-5"
             ]
         case .gemini:
             // Stable `-latest` ALIASES, not pinned versions (#400): they always resolve to the current
@@ -76,8 +75,17 @@ enum AIProvider: String, CaseIterable, Identifiable {
             ]
         case .custom:
             return []   // populated from the server's /models (refreshModels) or typed in
+        case .onDevice:
+            return [AIProvider.onDeviceModelLabel]
         }
     }
+
+    /// The one "model" the on-device provider offers. A label for the picker, not a wire id.
+    static let onDeviceModelLabel = "Apple"
+
+    /// True when this provider can run with no stored API key: Custom (a key is optional there) and
+    /// the on-device model (it has no key at all).
+    var connectsWithoutKey: Bool { self == .custom || self == .onDevice }
 
     var endpoint: URL {
         switch self {
@@ -85,6 +93,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .anthropic: return URL(string: "https://api.anthropic.com/v1/messages")!
         case .gemini:    return URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!
         case .custom:    return AIProvider.customURL(path: "/chat/completions")
+        case .onDevice:  return URL(string: "about:blank")!   // never requested: no network path
         }
     }
 
@@ -94,6 +103,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .anthropic: return URL(string: "https://api.anthropic.com/v1/models")!
         case .gemini:    return URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!
         case .custom:    return AIProvider.customURL(path: "/models")
+        case .onDevice:  return URL(string: "about:blank")!   // never requested: no network path
         }
     }
 
@@ -103,6 +113,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .anthropic: return AnthropicClient()
         case .gemini:    return GeminiClient()
         case .custom:    return CustomClient()
+        case .onDevice:  return OnDeviceClient()
         }
     }
 

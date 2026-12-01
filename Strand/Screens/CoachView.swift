@@ -99,12 +99,14 @@ struct CoachView: View {
         #if os(macOS)
         .toolbar {
             if coach.isConfigured {
+                if coach.provider != .onDevice {   // it has no key to update
                 ToolbarItem {
                     Button {
                         toggleKeyEditor()
                     } label: {
                         Label("Update key", systemImage: "key.fill")
                     }
+                }
                 }
                 // K2: wipe the persisted + in-memory conversation. Confirmed, since it's destructive.
                 ToolbarItem {
@@ -208,10 +210,12 @@ struct CoachView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
 
+                if coach.provider != .onDevice {
                 Text("Coach uses your own API key. Pick a provider, paste a key, and choose a model. Your key is stored securely in the Keychain and never leaves \(Platform.deviceNounPhrase) except as the request you make.")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                }
 
                 // Provider
                 VStack(alignment: .leading, spacing: 6) {
@@ -222,7 +226,13 @@ struct CoachView: View {
                         }
                     }
                     .labelsHidden()
+                    // Five names do not fit a phone-width segmented control without truncating.
+                    #if os(iOS)
+                    .pickerStyle(.menu)
+                    .tint(StrandPalette.accent)
+                    #else
                     .pickerStyle(.segmented)
+                    #endif
                     .accessibilityLabel("Provider")
                 }
 
@@ -264,6 +274,13 @@ struct CoachView: View {
                     }
                 }
 
+                if coach.provider == .onDevice {
+                    Text(OnDeviceModel.unavailableReason
+                         ?? "Uses the model built into \(Platform.deviceNounPhrase). No key and no internet needed. It is a small model: good for short summaries, weaker than the cloud models on open-ended questions.")
+                        .font(StrandFont.footnote)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
                 // Model
                 modelSelector
 
@@ -284,9 +301,14 @@ struct CoachView: View {
                         .onSubmit { coach.provider == .custom ? connectCustom() : saveKey() }
                         .accessibilityLabel("API key")
                 }
+                }
 
                 HStack {
-                    if coach.provider == .custom {
+                    if coach.provider == .onDevice {
+                        NoopButton("Use on-device model", systemImage: "iphone", kind: .primary,
+                                   action: coach.connectOnDevice)
+                            .disabled(OnDeviceModel.unavailableReason != nil)
+                    } else if coach.provider == .custom {
                         NoopButton("Connect", systemImage: "link", kind: .primary, action: connectCustom)
                             .disabled(coach.customBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } else {
@@ -445,10 +467,12 @@ struct CoachView: View {
     /// since its toolbar button existed, so this is a latent edge being written down, not a new one.
     private var connectionMenu: some View {
         Menu {
+            if coach.provider != .onDevice {   // it has no key to update
             Button {
                 toggleKeyEditor()
             } label: {
                 Label("Update key", systemImage: "key.fill")
+            }
             }
             Button {
                 showClearConfirm = true
@@ -883,7 +907,9 @@ struct CoachView: View {
 
     private var privacyFootnote: some View {
         Label {
-            Text(coach.provider == .custom
+            Text(coach.provider == .onDevice
+                 ? "Coach runs on the model built into \(Platform.deviceNounPhrase). Your question and your metrics stay on it."
+                 : coach.provider == .custom
                  ? "Coach talks only to the server URL you set. Point it at a local model (Ollama, LM Studio, llama.cpp) to keep everything on your own machine. Nothing is sent until you ask."
                  : "This is the only feature that leaves \(Platform.deviceNounPhrase). It sends a summary of your metrics to \(coach.provider.displayName) using your own key. Nothing is sent until you ask.")
                 .font(StrandFont.footnote)

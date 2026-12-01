@@ -363,7 +363,8 @@ final class AICoachEngine: ObservableObject {
     /// Used in place of the metrics context when the user has NOT granted data access.
     private let noConsentNote = """
     NOTE: The user has not granted access to their biometric data. Coach generally and encourage \
-    them to enable "Let the coach use my data" for guidance tailored to their real numbers.
+    them to enable "Let the coach use my data" for guidance tailored to their real numbers. You have \
+    none of their numbers, so do not state or invent any figures for them.
     """
 
     init(repo: Repository, session: URLSession = .shared) {
@@ -406,7 +407,7 @@ final class AICoachEngine: ObservableObject {
     /// True once the coach can actually send: a stored key for the cloud providers, or, for the
     /// Custom (local) provider, a committed base URL (a key is optional there, as local servers
     /// usually need none). Gates the setup card vs. the live chat.
-    var isConfigured: Bool { provider == .custom ? customConnected : hasKey }
+    var isConfigured: Bool { provider.connectsWithoutKey ? customConnected : hasKey }
 
     /// The key to send with a request: the stored key, or an empty string for the keyless Custom
     /// provider. `nil` means "not configured", the caller surfaces `.noKey`.
@@ -418,9 +419,17 @@ final class AICoachEngine: ObservableObject {
             // to a cloud provider, so it is never auto-sent to Custom.
             let owner = AIKeyStore.ownerProvider
             if owner == provider.rawValue { return k }
-            if owner == nil && provider != .custom { return k }
+            if owner == nil && !provider.connectsWithoutKey { return k }
         }
-        return provider == .custom ? "" : nil
+        return provider.connectsWithoutKey ? "" : nil
+    }
+
+    /// Commit the on-device provider. It has no key or URL, so this is the whole setup. Shares the
+    /// keyless "connected" flag with Custom: only one provider is selected at a time, and
+    /// `disconnect()` clears it for both.
+    func connectOnDevice() {
+        errorText = nil
+        customConnected = true
     }
 
     /// Commit the Custom (local) provider once the user has entered a server URL. Optionally stores a
@@ -558,7 +567,7 @@ final class AICoachEngine: ObservableObject {
     /// Only the LIST moves. The selected model is never changed underneath the user. Kotlin twin:
     /// `CoachViewModel.refreshModelsIfStale`.
     func refreshModelsIfStale() async {
-        guard provider != .custom, hasKey else { return }
+        guard !provider.connectsWithoutKey, hasKey else { return }
         let last = UserDefaults.standard.double(forKey: Self.modelsRefreshedKey(provider))
         guard Self.isCatalogueStale(last: last, now: Date().timeIntervalSince1970) else { return }
         await refreshModels(silent: true)

@@ -74,6 +74,26 @@ final class AIProviderModelListTests: XCTestCase {
         XCTAssertEqual(AnthropicClient().parseModels(body), ["claude-sonnet-4-6", "claude-opus-4-8"])
     }
 
+    func testAnthropicReplyTextSkipsALeadingThinkingBlock() {
+        // Models that think by default answer with a thinking block first and the text after it.
+        let body: [String: Any] = [
+            "content": [
+                ["type": "thinking", "thinking": "", "signature": "abc"],
+                ["type": "text", "text": "Sleep earlier tonight."]
+            ]
+        ]
+        XCTAssertEqual(AnthropicClient.replyText(body), "Sleep earlier tonight.")
+        XCTAssertNil(AnthropicClient.replyText(["content": [["type": "thinking", "thinking": ""]]]))
+        XCTAssertNil(AnthropicClient.replyText(["error": ["message": "overloaded"]]))
+    }
+
+    func testEveryProviderDefaultIsOneOfItsOwnOptions() {
+        // Custom has no default: the wearer picks what their server serves.
+        for provider in AIProvider.allCases where provider != .custom {
+            XCTAssertTrue(provider.modelOptions.contains(provider.defaultModel), "\(provider)")
+        }
+    }
+
     // MARK: - Custom (OpenAI-compatible / local LLM)
 
     func testCustomKeepsAllNonEmptyIdsUnfiltered() {
