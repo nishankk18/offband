@@ -1000,6 +1000,10 @@ struct MetricDetailView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                    } else if metric.source == "my-whoop" {
+                        // Strap metrics are computed on the phone from what the strap sends
+                        // (`exploreSeries`), so telling the wearer to import first sent them the wrong way.
+                        ComingSoon(what: "Nothing recorded yet. This fills in by itself from your strap: daily figures after a day of wear, nightly ones after you sleep with it on and it syncs. Importing a WHOOP export in Data Sources is optional and only adds your past history.")
                     } else {
                         ComingSoon(what: "Import your history first. A WHOOP export in Data Sources fills every metric you can explore here in about a minute.")
                     }
