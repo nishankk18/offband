@@ -260,7 +260,33 @@ enum WorkoutSource: Equatable {
                 kept.append(row)
             }
         }
-        return kept
+        // A NOOP session written to Apple Health can come back under another sport name, which the sport
+        // buckets above never compare. An Apple row is dropped when one of NOOP's own rows (manual /
+        // detected / whoop) started within 60 s of it and the two windows overlap; NOOP's row is kept.
+        // Own rows are indexed by start minute so the pass stays near-linear. Refs #2929
+        var ownByMinute: [Int: [Int]] = [:]
+        for (idx, row) in kept.enumerated() {
+            switch classify(row.source) {
+            case .manual, .detected, .whoop: ownByMinute[row.startTs / 60, default: []].append(idx)
+            case .apple, .lifting, .activityFile: break
+            }
+        }
+        guard !ownByMinute.isEmpty else { return kept }
+        return kept.filter { row in
+            guard classify(row.source) == .apple else { return true }
+            let minute = row.startTs / 60
+            for bucket in (minute - 1)...(minute + 1) {
+                for idx in ownByMinute[bucket] ?? [] {
+                    let own = kept[idx]
+                    if abs(own.startTs - row.startTs) <= 60,
+                       min(own.endTs, row.endTs) > max(own.startTs, row.startTs) {
+                        onMerge?(own, row)
+                        return false
+                    }
+                }
+            }
+            return true
+        }
     }
 
     /// A short, source-only descriptor of a row for the Workouts test-mode dedup trace ("strap" / "apple" /

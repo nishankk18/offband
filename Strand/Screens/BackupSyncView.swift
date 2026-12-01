@@ -260,6 +260,17 @@ struct BackupSyncView: View {
         busy = true
         Task {
             defer { busy = false }   // any exit, incl. cancellation — see chooseFolder
+            // The restore keeps a copy of the current database for rollback, and copies only the main
+            // file, so the WAL is flushed first. A store that cannot open is let through: restoring is
+            // how that state is recovered. Refs #2877.
+            if await model.repo.storeHandle() != nil, await !model.repo.checkpointForBackup() {
+                await MainActor.run {
+                    alertTitle = String(localized: "Restore problem")
+                    alertMessage = String(localized: "Couldn't safely restore right now. Recent changes are still in the database's write-ahead log, so the copy of your current data kept for rollback would be incomplete. Try again in a moment.")
+                    showAlert = true
+                }
+                return
+            }
             // The restore is synchronous file I/O; run it off the main actor so the UI stays responsive
             // for a large store, then report on the main actor.
             let result = await Task.detached(priority: .userInitiated) {

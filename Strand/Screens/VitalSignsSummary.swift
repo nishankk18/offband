@@ -494,6 +494,9 @@ enum BodyVitalSigns {
     static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        // Day keys are parsed as UTC midnight, so they print in UTC too; in a zone behind UTC the
+        // local-time default showed the previous day.
+        f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "d MMM"
         return f
     }()

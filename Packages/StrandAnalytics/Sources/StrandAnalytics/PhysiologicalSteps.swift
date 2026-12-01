@@ -54,12 +54,10 @@ public enum PhysiologicalSteps {
             let nightBlocks = selectable.map { SleepStageTotals.NightBlock(start: blocks[$0].effectiveOnset,
                                                                             end: blocks[$0].end) }
             let eligible = SleepStageTotals.bridgedNightGroups(nightBlocks, offsetSec: offsetSec)
+                // Duration only: the main-night selector no longer gates on the 20:00-11:00 onset band,
+                // so gating here turned an early bedtime into a nap and merged two cycles. Refs #2626
                 .filter { group in
-                    let total = group.indices.reduce(0) { $0 + max(0, nightBlocks[$1].durationS) }
-                    let onset = group.indices.map { nightBlocks[$0].start }.min()
-                    return total >= minMainSleepSeconds && onset.map {
-                        SleepStageTotals.isOvernightOnset($0, offsetSec: offsetSec)
-                    } == true
+                    group.indices.reduce(0) { $0 + max(0, nightBlocks[$1].durationS) } >= minMainSleepSeconds
                 }
                 .flatMap { $0.indices }
             let candidates = eligible.map { index in

@@ -160,6 +160,15 @@ enum DataBackup {
         }
     }
 
+    /// The consistent snapshot an export archives could not be written. Thrown by
+    /// `writeVerifiedBackupZip`, which fails the export rather than archive the live file. Refs #2885.
+    private struct BackupSnapshotFailure: LocalizedError {
+        let reason: String
+        var errorDescription: String? {
+            String(localized: "a consistent snapshot of the NOOP database couldn't be written (\(reason)). The snapshot temporarily needs free space about the size of the database. Free some up, then try again.")
+        }
+    }
+
     /// The production export path: verify, then archive. GRDB checkpoints the WAL first (the
     /// callers' `checkpoint()` guard), so at this point the single file IS the whole store — run a
     /// read-only `PRAGMA quick_check` over it BEFORE zipping (#1014). Archiving an already-corrupt
@@ -223,10 +232,24 @@ enum DataBackup {
     }
 
     private static func writeVerifiedBackupZip(dbURL: URL, to dest: URL, settingsJSON: Data?) throws {
-        if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: dbURL.path) {
+        // The pool stays open during an export, so a streamed copy of the live file can be torn by a
+        // concurrent write. Verify and archive a VACUUM INTO snapshot instead; there is deliberately no
+        // fallback to the live file when the snapshot cannot be written. Refs #2885.
+        let snapshot = NoopScratch.file("backup-snapshot-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: snapshot) }
+        do {
+            try WhoopStore.writeSnapshot(ofDatabaseAt: dbURL.path, to: snapshot.path)
+        } catch {
+            // A damaged source fails the snapshot too; that keeps its own, more useful message.
+            if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: dbURL.path) {
+                throw ExportIntegrityFailure(complaint: complaint)
+            }
+            throw BackupSnapshotFailure(reason: error.localizedDescription)
+        }
+        if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: snapshot.path) {
             throw ExportIntegrityFailure(complaint: complaint)
         }
-        try writeBackupZip(dbURL: dbURL, to: dest, settingsJSON: settingsJSON, manifestJSON: currentManifestJSON())
+        try writeBackupZip(dbURL: snapshot, to: dest, settingsJSON: settingsJSON, manifestJSON: currentManifestJSON())
         switch verifyWrittenBackup(at: dest) {
         case .intact:
             break

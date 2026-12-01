@@ -106,10 +106,11 @@ struct LiveView: View {
     /// Manual HRV snapshot (#127) — presents the "Take an HRV reading" screen as a sheet. Entry sits in
     /// the Session console and is only enabled while bonded (the reading needs the live R-R stream).
     @State private var showHRVSnapshot = false
+    @State private var showEcgReading = false
 
     var body: some View {
-        ScreenScaffold(title: "Live Body Console",
-                       subtitle: "Current physiology, strap trust, and session controls in one working view.",
+        ScreenScaffold(title: "Live",
+                       subtitle: "Heart rate, strap status and session controls.",
                        topBackground: liquidScaffoldSky()) {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 consoleHeader
@@ -187,6 +188,11 @@ struct LiveView: View {
             // derives R-R from the optical pulse signal (noisier) while a WHOOP 4 / chest strap is
             // electrical R-R. Driven off the picked strap model, mirroring the Android twin.
             HRVSnapshotView(onClose: { showHRVSnapshot = false }, source: hrvSnapshotSource)
+                .environmentObject(model)
+                .environmentObject(live)
+        }
+        .sheet(isPresented: $showEcgReading) {
+            EcgReadingView(onClose: { showEcgReading = false })
                 .environmentObject(model)
                 .environmentObject(live)
         }
@@ -372,30 +378,42 @@ struct LiveView: View {
     }
 
     private var sessionActions: some View {
-        HStack(spacing: NoopMetrics.rowSpacing) {
-            // All three routed through the unified button system: a filled primary for the lead
-            // action, secondary surfaces for the supporting two — sentence-case, single line, 48pt.
-            NoopButton("Start workout", systemImage: "figure.run", kind: .primary) {
-                showStartSport = true
+        // The lead action on its own row, the readings side by side: four labelled actions do not fit
+        // one row on an iPhone without truncating.
+        Grid(horizontalSpacing: NoopMetrics.rowSpacing, verticalSpacing: NoopMetrics.rowSpacing) {
+            GridRow {
+                NoopButton("Start workout", systemImage: "figure.run", kind: .primary, fullWidth: true) {
+                    showStartSport = true
+                }
+                .disabled(!activeConnection)
+                .help("Track a workout manually. Records heart rate and effort until you end it.")
+                .gridCellColumns(2)
             }
-            .disabled(!activeConnection)
-            .help("Track a workout manually. Records heart rate and effort until you end it.")
+            GridRow {
+                // Manual HRV snapshot (#127) — a still, seated 60s R-R reading. Needs the live R-R
+                // stream, so it's gated on a bonded connection just like the workout/refresh actions.
+                NoopButton("HRV reading", systemImage: "waveform.path.ecg", kind: .secondary, fullWidth: true) {
+                    showHRVSnapshot = true
+                }
+                .disabled(!activeConnection)
+                .help(activeConnection
+                      ? "Take a 60-second seated HRV reading from the live R-R stream."
+                      : "Connect your strap first. The reading needs the live R-R stream.")
 
-            NoopButton("Refresh", systemImage: "arrow.clockwise", kind: .secondary) {
-                model.getBattery()
+                // WHOOP MG only; always offered, because the sheet itself says what a reading needs.
+                NoopButton("Take ECG", systemImage: "bolt.heart", kind: .secondary, fullWidth: true) {
+                    showEcgReading = true
+                }
+                .help("Take an ECG reading from a WHOOP MG's clasp contacts.")
             }
-            .disabled(!activeConnection)
-            .help("Refresh strap battery and connection state.")
-
-            // Manual HRV snapshot (#127) — a still, seated 60s R-R reading. Needs the live R-R
-            // stream, so it's gated on a bonded connection just like the workout/refresh actions.
-            NoopButton("HRV reading", systemImage: "waveform.path.ecg", kind: .secondary) {
-                showHRVSnapshot = true
+            GridRow {
+                NoopButton("Refresh", systemImage: "arrow.clockwise", kind: .secondary, fullWidth: true) {
+                    model.getBattery()
+                }
+                .disabled(!activeConnection)
+                .help("Refresh strap battery and connection state.")
+                .gridCellColumns(2)
             }
-            .disabled(!activeConnection)
-            .help(activeConnection
-                  ? "Take a 60-second seated HRV reading from the live R-R stream."
-                  : "Connect your strap first. The reading needs the live R-R stream.")
         }
     }
 

@@ -181,6 +181,9 @@ struct SleepModel {
     private static let shortDayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = AppLanguage.activeLocale
+        // Day keys are parsed as UTC midnight, so they print in UTC too; in a zone behind UTC the
+        // local-time default showed the previous day.
+        f.timeZone = TimeZone(identifier: "UTC")
         f.setLocalizedDateFormatFromTemplate("dMMM")
         return f
     }()

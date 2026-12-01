@@ -357,8 +357,9 @@ final class DeviceFamilyFramingTests: XCTestCase {
     }
 
     func testPuffinOneShotBuzzSequenceGoldens() {
-        // #921 one-shot buzz (BLEManager.buzzStrapOnce): on a 5/MG the confirmed sequence is the
-        // maverick 0x13 notify buzz followed by RUN_ALARM(68) REVISION_2, on consecutive seq bytes.
+        // #921 one-shot buzz frames: the maverick 0x13 notify buzz and RUN_ALARM(68) REVISION_2 on
+        // consecutive seq bytes. BLEManager.buzzStrapOnce sends only the first on a 5/MG (Refs #2796);
+        // the second stays pinned here as a frame golden.
         // Golden hexes generated independently (Python: zlib CRC-32, CRC16-Modbus) and cross-checked
         // against the Android FramingTest vectors, so a drift in either frame fails here. (Android
         // stops at the maverick buzz on a 5/MG: its allow-list excludes RUN_ALARM for that family.)

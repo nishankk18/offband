@@ -69,6 +69,20 @@ final class SourceIdentityTests: XCTestCase {
         XCTAssertNil(SourceIdentity.resolve(address: "   ", rows: [spaces], currentId: "oura-abc"))
     }
 
+    /// Remove + re-add leaves an archived row carrying the same peripheral, ordered first. The live row
+    /// must win, and an archived row alone must claim nothing. Refs #2880.
+    func testArchivedRowNeverWinsOverTheLiveRowForTheSamePeripheral() {
+        let addr = "AA:BB:CC:DD:EE:02"
+        let old = PairedDevice(id: "whoop-old", brand: "WHOOP", model: "m", peripheralId: addr,
+                               sourceKind: .liveBLE, capabilities: [.hr], status: .archived,
+                               addedAt: 0, lastSeenAt: 0)
+        let live = row("whoop-new", "WHOOP", addr)
+        XCTAssertEqual(SourceIdentity.resolve(address: addr, rows: [old, live], currentId: "oura-abc"),
+                       "whoop-new")
+        XCTAssertNil(SourceIdentity.resolve(address: addr, rows: [old, live], currentId: "whoop-new"))
+        XCTAssertNil(SourceIdentity.resolve(address: addr, rows: [old], currentId: "oura-abc"))
+    }
+
     /// The legacy id is a WHOOP by id even though its brand was never guaranteed.
     func testLegacyRowCountsAsWhoop() {
         let legacy = row("my-whoop", "", "AA:BB:CC:DD:EE:03")

@@ -30,7 +30,11 @@ struct JournalReminderCard: View {
     private static let stripDays = 7
 
     var body: some View {
-        Group {
+        // A `.task` on a Group whose only child is conditional attaches to nothing while that child is
+        // absent, and `loggedDays` starts nil, so the load never ran and the card never appeared. The
+        // zero-height anchor gives the task a view to live on. Same defect as AutoWorkoutCard. Refs #2030
+        ZStack(alignment: .top) {
+            Color.clear.frame(height: 0)
             if reminderEnabled, let logged = loggedDays {
                 card(logged)
             }

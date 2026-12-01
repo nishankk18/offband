@@ -171,6 +171,31 @@ final class WorkoutSourceTests: XCTestCase {
         XCTAssertEqual(out[1].sport, "Strength Training")
     }
 
+    // Refs #2929: NOOP's own session copied back from Apple Health under another sport name.
+    func testDedupCollapsesAppleCopyUnderAnotherSportKeepingNoopRow() {
+        let own = thinImport(start: 1000, end: 4600, sport: "Treadmill run", source: "manual")
+        // Richer than the NOOP row on purpose: NOOP's row still wins this pass.
+        let copy = richRow(start: 1010, end: 4590, sport: "Workout", source: "apple-health")
+        for input in [[own, copy], [copy, own]] {
+            let out = WorkoutSource.dedupCrossSource(input)
+            XCTAssertEqual(out.map(\.source), ["manual"])
+            XCTAssertEqual(WorkoutSource.dedupCrossSourceTrace(input).kept, out, "trace twin stays identical")
+        }
+    }
+
+    func testDedupKeepsBackToBackSessionsOfDifferentSports() {
+        // A NOOP run, then an Apple Watch strength session starting as it ends: different workouts.
+        let run = richRow(start: 1000, end: 4600, sport: "Running", source: "manual")
+        let lift = thinImport(start: 4600, end: 7000, sport: "Strength Training", source: "apple-health")
+        XCTAssertEqual(WorkoutSource.dedupCrossSource([run, lift]).count, 2)
+        // Overlapping windows alone are not enough: the starts are far more than 60 s apart.
+        let overlapping = thinImport(start: 2000, end: 5000, sport: "Cycling", source: "apple-health")
+        XCTAssertEqual(WorkoutSource.dedupCrossSource([run, overlapping]).count, 2)
+        // Starts within 60 s but no shared time (a 30 s stub that ended before the other began).
+        let stub = thinImport(start: 940, end: 970, sport: "Walking", source: "apple-health")
+        XCTAssertEqual(WorkoutSource.dedupCrossSource([run, stub]).count, 2)
+    }
+
     // MARK: - detected-vs-real overlap collapse (#975)
 
     func testDetectedShadowIsDroppedWhenItOverlapsAManualSession() {

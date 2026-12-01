@@ -680,27 +680,38 @@ private struct BondedStep: View {
         StepShell {
             VStack(spacing: 26) {
                 Spacer()
+                // Continue on the scan step reaches this page without a bond, so the celebration and
+                // its copy are shown only for a strap that is actually bonded. Refs #2709
                 ZStack {
-                    Circle()
-                        .fill(StrandPalette.statusPositive)
-                        .frame(width: 160, height: 160)
-                        .blur(radius: 70)
-                        .opacity(bloom ? 0.5 : 0.0)
-                        .blendMode(.plusLighter)
-                    // A ring materialises — a taste of the signature component.
-                    RecoveryRing(score: 100, supporting: nil, diameter: 200, lineWidth: 14, showsLabel: false)
-                        .scaleEffect(bloom ? 1 : 0.7)
-                        .opacity(bloom ? 1 : 0)
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundStyle(StrandPalette.statusPositive)
-                        .scaleEffect(bloom ? 1 : 0.4)
-                        .opacity(bloom ? 1 : 0)
+                    if live.bonded {
+                        Circle()
+                            .fill(StrandPalette.statusPositive)
+                            .frame(width: 160, height: 160)
+                            .blur(radius: 70)
+                            .opacity(bloom ? 0.5 : 0.0)
+                            .blendMode(.plusLighter)
+                        // A ring materialises — a taste of the signature component.
+                        RecoveryRing(score: 100, supporting: nil, diameter: 200, lineWidth: 14, showsLabel: false)
+                            .scaleEffect(bloom ? 1 : 0.7)
+                            .opacity(bloom ? 1 : 0)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 44, weight: .bold))
+                            .foregroundStyle(StrandPalette.statusPositive)
+                            .scaleEffect(bloom ? 1 : 0.4)
+                            .opacity(bloom ? 1 : 0)
+                    } else {
+                        Image(systemName: "link.badge.plus")
+                            .font(.system(size: 44, weight: .bold))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                            .opacity(bloom ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .frame(height: 210)
 
                 VStack(spacing: 8) {
-                    Text("You're connected.")
+                    Text(live.bonded ? LocalizedStringKey("You're connected.")
+                                     : LocalizedStringKey("No strap paired yet."))
                         .font(StrandFont.title1)
                         .foregroundStyle(StrandPalette.textPrimary)
                     Text(batteryLine)
@@ -715,6 +726,7 @@ private struct BondedStep: View {
     }
 
     private var batteryLine: String {
+        guard live.bonded else { return String(localized: "You can add one later in Devices.") }
         // Rounded through the shared seam so onboarding and the Devices card agree on one charge.
         if let pct = LiveConsoleReadout.batteryPercent(activeIsWhoop: true, whoopPct: live.batteryPct, ringPct: nil) {
             return String(localized: "Your strap is bonded · \(pct)% battery.")

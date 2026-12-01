@@ -54,7 +54,7 @@ struct SettingsView: View {
     /// #103 opt-in: surfaces the WHOOP 5/MG `spo2_candidate_82` nightly mean in the Blood Oxygen tile
     /// as a "strap estimate (unverified)" fallback when no calibrated `spo2Pct` exists. Display-only —
     /// writes nothing to the strap. See [PuffinExperiment.spo2CandidateDisplayKey].
-    @AppStorage(PuffinExperiment.spo2CandidateDisplayKey) private var spo2CandidateDisplayEnabled = false
+    @AppStorage(PuffinExperiment.spo2CandidateDisplayKey) private var spo2CandidateDisplayEnabled = true
     @AppStorage(AppModel.ouraAllDayLiveHRKey) private var ouraAllDayLiveHREnabled = false   // item 27
 
     /// #1545 opt-in: score Effort with Banister's exponential TRIMP instead of Edwards' heart-rate zones.
@@ -140,7 +140,7 @@ struct SettingsView: View {
     @AppStorage(AccentColor.customHexKey) private var accentCustomHex = AccentColor.defaultCustomHex
     // Day-cycle scene backdrop behind Today (#698). Default ON. Off swaps the scene for a plain dark
     // canvas. TodayView reads the same key to gate its SceneScreenBackground.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
     // "Sky behind cards" (default ON): extend the day-cycle sky behind the whole Today scroll so
     // Card transparency reveals it under every card. User-toggleable below. Mirrors Kotlin NoopPrefs.skyBehindCards.
     @AppStorage(SkyBehindCardsPrefs.enabledKey) private var skyBehindCards = true
@@ -2269,6 +2269,13 @@ struct SettingsView: View {
     private func runImport(allowOversize: Bool = false) {
         backupBusy = true
         Task {
+            // The restore keeps a copy of the current database for rollback, and copies only the main
+            // file, so the WAL is flushed first. A store that cannot open is let through: restoring is
+            // how that state is recovered. Refs #2877.
+            if await model.repo.storeHandle() != nil, await !model.repo.checkpointForBackup() {
+                handleBackup(.failure(String(localized: "Couldn't safely restore right now. Recent changes are still in the database's write-ahead log, so the copy of your current data kept for rollback would be incomplete. Try again in a moment.")))
+                return
+            }
             let result = await DataBackup.runImport(allowOversize: allowOversize)
             handleBackup(result)
         }

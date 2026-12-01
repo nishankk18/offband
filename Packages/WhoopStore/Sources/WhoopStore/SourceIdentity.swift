@@ -31,11 +31,15 @@ public enum SourceIdentity {
         guard let address, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
-        guard let row = rows.first(where: {
+        let matches = rows.filter {
             guard let pid = $0.peripheralId else { return false }
             return pid.caseInsensitiveCompare(address) == .orderedSame
-        }) else { return nil }
-        guard isWhoop(row), row.id != currentId else { return nil }
+        }
+        // An archived row keeps its peripheralId and sorts first (addedAt ASC), so after remove + re-add
+        // the first match is the removed device. Only a live row may claim the link. Refs #2880.
+        guard !matches.contains(where: { $0.id == currentId }),
+              let row = matches.first(where: { $0.status != .archived }) else { return nil }
+        guard isWhoop(row) else { return nil }
         return row.id
     }
 

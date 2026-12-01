@@ -1559,6 +1559,10 @@ public final class BLEManager: NSObject, ObservableObject {
         // already banked from live events this session, so a seed that races the first live reading is safe.
         // nil-SoC rows are dropped here (the buffer is non-optional %); a read failure is non-fatal, the
         // estimate just cold-starts as before.
+        // The seeded estimate is readable before any connect, so the rated-life fallback follows the
+        // selected family here too rather than the WHOOP 4.0 default. Refs #2887.
+        state.batteryRatedHours = selectedModel.deviceFamily == .whoop5
+            ? BatteryEstimator.ratedLifeHoursWhoop5 : BatteryEstimator.ratedLifeHoursWhoop4
         let seedNow = Int(Date().timeIntervalSince1970)
         let fourteenDays = 14 * 24 * 3600
         if let rows = try? await store.batterySamples(
@@ -4686,6 +4690,7 @@ public final class BLEManager: NSObject, ObservableObject {
     private func noteEcgProbeCandidate(_ frame: [UInt8]) {
         guard frame.count >= 12, let packet = Whoop5Ecg.r17FromFrame(frame) else { return }
         ecgProbePacketsSeen += 1
+        state.ecgPackets.send(packet)
         // A TERMINAL frame is kept even past the cap, and ends the run on a grace period rather than on
         // the frame itself. Both halves come from #891: the result, average HR and reason mask populate
         // only on that frame, so the old flat cap kept seconds 1 to 12 and discarded the one frame that
@@ -5587,15 +5592,17 @@ public final class BLEManager: NSObject, ObservableObject {
     ///
     /// Uses RUN_HAPTICS_PATTERN (cmd 79) with patternId=2, 3 loops (the same pattern the official
     /// WHOOP app uses for alarms; verified: patternId=2, observed for interoperability), plus RUN_ALARM
-    /// (cmd 68) as a belt-and-suspenders. patternId=2 gives the characteristic graduated alarm buzz.
+    /// (cmd 68) as a belt-and-suspenders on a WHOOP 4.0 only. patternId=2 gives the characteristic
+    /// graduated alarm buzz.
     /// A bare RUN_HAPTICS_PATTERN write is exactly what a WHOOP 4.0 was reported ignoring on the
     /// Siri-shortcut path (#921), so every user-facing one-shot buzz (the Live "Buzz strap" button,
     /// the Buzz Strap App Intent) routes through here instead of composing its own write.
     ///
-    /// Both writes are ACKNOWLEDGED (.withResponse): a backgrounded shortcut on a busy link can
+    /// Every write is ACKNOWLEDGED (.withResponse): a backgrounded shortcut on a busy link can
     /// silently drop an unacknowledged write, which is how #921 logged "Run Haptics" with no
-    /// vibration. On a 5/MG, send() remaps cmd 79 to the maverick 0x13 notify buzz and RUN_ALARM
-    /// carries the REVISION_2 body; both are already on the 5/MG command allowlist.
+    /// vibration. On a 5/MG, send() remaps cmd 79 to the maverick 0x13 notify buzz and that is the
+    /// whole sequence: RUN_ALARM executes the stored alarm slot and clears its saved record
+    /// (docs/PROTOCOL_ALARMS.md), so a buzz would consume the armed wake alarm. Refs #2796.
     ///
     /// Alternative waveform form (12-byte):
     ///   [wfe1=47, wfe2=152, 0,0,0,0,0,0, loop u16=0, overall_loop=7, dur=30]
@@ -5605,8 +5612,7 @@ public final class BLEManager: NSObject, ObservableObject {
     func buzzStrapOnce() {
         send(.runHapticsPattern, payload: [2, 3, 0, 0, 0], writeType: .withResponse)  // patternId=2, 3 loops (5/MG: send() remaps to the maverick notify buzz)
         if selectedModel.deviceFamily == .whoop5 {
-            send(.runAlarm, payload: AlarmPayload.runAlarmRev2(), writeType: .withResponse)   // REVISION_2 [0x02, alarmId]
-            log("Buzz: one-shot fired (5/MG maverick buzz + runAlarm rev2, acked)")
+            log("Buzz: one-shot fired (5/MG maverick buzz, acked)")
             return
         }
         send(.runAlarm, payload: [0x01], writeType: .withResponse)
@@ -5913,16 +5919,6 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
                     advertisementData[CBAdvertisementDataLocalNameKey] as? String),
                 connectable: (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? true))
         }
-        // #716: the seeded "my-whoop" device has model "WHOOP" (no generation). Once a live scan
-        // confirms which service family the strap advertises, stamp the correct model so
-        // forRegistryModel returns the right DeviceFamily (fixes skin-temp ADC scale + display).
-        if !modelStamped, let rs = registryStore,
-           let stale = try? rs.all().first(where: { $0.status == .active && $0.model == "WHOOP" }) {
-            let correct = selectedModel == .whoop4 ? "WHOOP 4.0" : "WHOOP 5.0 / MG"
-            try? rs.setModel(stale.id, model: correct)
-            log("Updated device model from \"WHOOP\" to \"\(correct)\" (#716)")
-            modelStamped = true
-        }
         let advertisedServiceUUIDs = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])
             .map { $0.uuidString.lowercased() }
         let scanDecision = whoopGattScanDecision(
@@ -5936,6 +5932,20 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
             }
             log("Discovered \(safeName) (rssi \(RSSI)) without \(selectedModel.displayName) service — ignoring")
             return
+        }
+        // #716: the seeded "my-whoop" device has model "WHOOP" (no generation). Once a live scan
+        // confirms which service family the strap advertises, stamp the correct model so
+        // forRegistryModel returns the right DeviceFamily (fixes skin-temp ADC scale + display).
+        // The stamp runs after the scan decision and only when the advert itself carries the selected
+        // service: `selectedModel` is merely the family being scanned for, and the decision also passes
+        // an advert that lists no services, which is not evidence of a generation. Refs #2880.
+        if !modelStamped, advertisedServiceUUIDs.contains(selectedModel.scanService.uuidString.lowercased()),
+           let rs = registryStore,
+           let stale = try? rs.all().first(where: { $0.status == .active && $0.model == "WHOOP" }) {
+            let correct = selectedModel == .whoop4 ? "WHOOP 4.0" : "WHOOP 5.0 / MG"
+            try? rs.setModel(stale.id, model: correct)
+            log("Updated device model from \"WHOOP\" to \"\(correct)\" (#716)")
+            modelStamped = true
         }
         // Multi-WHOOP present-scan (Add-a-WHOOP wizard): collect the strap, do NOT auto-connect, and
         // return before touching the connect flow. Only reachable when the wizard explicitly turned on
@@ -6520,6 +6530,10 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         // length offset + constant), producing corrupt/empty data for the whole unattended session until
         // the user manually taps connect.
         selectedModel = .persisted
+        // connectCore does not run on the restore path, so the rated-life fallback is set here as well;
+        // otherwise a restored 5/MG is estimated against the WHOOP 4.0 figure. Refs #2887.
+        state.batteryRatedHours = selectedModel.deviceFamily == .whoop5
+            ? BatteryEstimator.ratedLifeHoursWhoop5 : BatteryEstimator.ratedLifeHoursWhoop4
         reassembler = Reassembler(family: selectedModel.deviceFamily)
         router.family = selectedModel.deviceFamily
         router.deviceId = deviceId   // #1706: attribute this connection's alarm readback

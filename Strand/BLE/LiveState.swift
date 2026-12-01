@@ -389,6 +389,10 @@ public final class LiveState: ObservableObject {
     /// dialog. Cleared on disconnect and on dialog dismiss. Instrumentation only — the text it carries is
     /// explicitly not a medical measurement.
     @Published public var ecgProbe: String? = nil
+    /// Every filtered (R17) ECG packet decoded while a capture window is open, for the ECG reading
+    /// screen. A subject rather than `@Published`: one packet a second must not re-render every
+    /// LiveState observer.
+    public let ecgPackets = PassthroughSubject<LabradorR17, Never>()
 
     /// The 5-generation hardware variant resolved from the strap's Device Information Service
     /// (`Whoop5Variant.label`: "MG" / "5.0" / "—"), nil before any DIS string has landed. Published so an

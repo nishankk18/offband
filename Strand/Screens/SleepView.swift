@@ -479,7 +479,9 @@ struct SleepView: View {
         case .sleepMarks:      SleepMarkCard()
         case .stages:          hero(model)
         case .bodyClock:       bodyClockDial(model)
-        case .nightDetail:     NightDetailCard(model: model)
+        // Refs #2930: the tile reads the same resolved efficiency the hero prints for this night.
+        case .nightDetail:     NightDetailCard(model: model, nightEfficiencyPct:
+                                                model.isStubNight ? nil : efficiencyPct(model.night))
         case .sleepDebt:       SleepDebtLedgerCard(model: model)
         case .stagesVsTypical: StagesVsTypicalCard(model: model)
         case .asleepDuration:  durationTrend(model)
@@ -2242,7 +2244,7 @@ private struct SleepPerformanceNightScene: View {
     /// #1319: honour the Settings "Day-cycle background" toggle on the Sleep tab too. The bundled
     /// moonlit-lake scene used to draw unconditionally here, so an iOS user who turned the toggle off
     /// still saw it on Sleep — while Home/Today (and the Android Sleep screen) already went plain.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
+    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = SceneBackgroundPrefs.defaultEnabled
 
     var body: some View {
         if showDayCycleBackground { nightScene } else { StrandPalette.surfaceBase }

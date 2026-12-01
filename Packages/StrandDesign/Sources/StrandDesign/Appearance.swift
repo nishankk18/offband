@@ -292,6 +292,8 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
 public enum SceneBackgroundPrefs {
     /// The @AppStorage key shared by TodayView and the Settings toggle. Default value is `true`.
     public static let enabledKey = "noop.showDayCycleBackground"
+    /// Off by default in the minimal skin; Settings → Appearance still turns the sky on.
+    public static let defaultEnabled = false
 }
 
 /// Card-surface opacity as a PERCENT (0 = fully see-through, 100 = solid; default 100). `FrostedCardSurface`

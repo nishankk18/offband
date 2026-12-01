@@ -87,7 +87,9 @@ enum DashboardCard: String, CaseIterable, Identifiable {
         case .bloodOxygen: return String(localized: "Blood oxygen")
         case .skinTemp:    return String(localized: "Skin temperature")
         case .sleep:       return String(localized: "Last night")
-        case .calories:    return String(localized: "Active energy")
+        // The card falls back to total (resting + active) energy when no Apple Health figure covers the
+        // day, so the caption does not claim "active". Refs #2608
+        case .calories:    return String(localized: "Energy burned")
         case .hydration:   return String(localized: "Today's fluid")
         case .coupled:     return String(localized: "Recovery, strain and sleep in one glance")
         // Reuses the Coach screen's own subtitle, so the card and the screen describe the feature

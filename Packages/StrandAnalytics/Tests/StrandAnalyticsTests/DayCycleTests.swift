@@ -74,4 +74,15 @@ final class DayCycleTests: XCTestCase {
             .init(owner: "active", onset: 200, endExclusive: 500),
         ])
     }
+
+    // Refs #2626: a night that starts before 20:00 local still opens the cycle; a short daytime
+    // block beside it stays a nap.
+    func testEarlyBedtimeIsMainSleepForCycle() {
+        let midnight = 20_000 * 86_400  // a UTC midnight; offsetSec 0 keeps local == UTC
+        let night = PhysiologicalSteps.SleepBlock(onset: midnight + 19 * 3_600, end: midnight + 27 * 3_600)
+        let nap = PhysiologicalSteps.SleepBlock(onset: midnight + 13 * 3_600, end: midnight + 14 * 3_600)
+        let kinds = PhysiologicalSteps.classifyForCycle([nap, night], offsetSec: 0, habitualMidsleepSec: nil)
+            .map(\.kind)
+        XCTAssertEqual(kinds, [.nap, .mainSleep])
+    }
 }

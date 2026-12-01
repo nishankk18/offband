@@ -47,4 +47,16 @@ final class BaselineEpochDiagnosticTests: XCTestCase {
         XCTAssertEqual(state.nValid, 3)
         XCTAssertFalse(state.usable, "3 < minNightsSeed(4) → Charge stays nil, exactly as reported")
     }
+
+    /// Refs #2818: the display-side cutoff drops exactly the nights the fold drops.
+    func testFirstCountedDayMatchesTheFoldDropRule() {
+        XCTAssertNil(Baselines.firstCountedDay(baselineEpoch: 0))
+        XCTAssertEqual(Baselines.firstCountedDay(baselineEpoch: epoch), "2026-07-19", "midnight: that day counts")
+        XCTAssertEqual(Baselines.firstCountedDay(baselineEpoch: epoch + 3_600), "2026-07-20", "mid-day: next day")
+        for e in [epoch, epoch + 3_600] {
+            let cutoff = Baselines.firstCountedDay(baselineEpoch: e)!
+            XCTAssertEqual(days.filter { $0 < cutoff }.count,
+                           Baselines.epochDropDiagnostic(dayKeys: days, baselineEpoch: e).dropped)
+        }
+    }
 }

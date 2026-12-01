@@ -1309,10 +1309,15 @@ final class HealthKitBridge: ObservableObject {
             guard end > start else { continue }
             let config = HKWorkoutConfiguration()
             config.activityType = Self.activityType(forSport: row.sport)
+            // Indoor machine sessions carry the indoor flag so Health does not file them as outdoor. Refs #2928
+            let indoor = Self.isIndoor(sport: row.sport)
+            if indoor { config.locationType = .indoor }
             let builder = HKWorkoutBuilder(healthStore: store, configuration: config, device: .local())
             do {
                 try await builder.beginCollection(at: start)
-                try await builder.addMetadata([HKMetadataKeyExternalUUID: key(row)])
+                var metadata: [String: Any] = [HKMetadataKeyExternalUUID: key(row)]
+                if indoor { metadata[HKMetadataKeyIndoorWorkout] = true }
+                try await builder.addMetadata(metadata)
                 var extras: [HKSample] = []
                 if let kcal = row.energyKcal, kcal > 0,
                    let t = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
@@ -1370,15 +1375,17 @@ final class HealthKitBridge: ObservableObject {
     private static func activityType(forSport sport: String) -> HKWorkoutActivityType {
         if sport == LiftingImporter.sport { return .traditionalStrengthTraining }
         switch sport.lowercased() {
-        case "running":       return .running
-        case "walking":       return .walking
+        // The indoor machines carry their sport's own type, with the indoor flag set by `isIndoor`
+        // (Refs #2928); as `.other` they reached Health with no sport at all.
+        case "running", "treadmill run":  return .running
+        case "walking", "treadmill walk": return .walking
         case "hiking":        return .hiking
-        case "cycling":       return .cycling
+        case "cycling", "indoor cycle":   return .cycling
         case "hiit":          return .highIntensityIntervalTraining
         case "core training": return .coreTraining
         case "yoga":          return .yoga
         case "pilates":       return .pilates
-        case "rowing":        return .rowing
+        case "rowing", "row machine":     return .rowing
         case "elliptical":    return .elliptical
         case "stairs":        return .stairClimbing
         case "jump rope":     return .jumpRope
@@ -1402,6 +1409,15 @@ final class HealthKitBridge: ObservableObject {
         case "surfing":       return .surfingSports
         case "paddling":      return .paddleSports
         default:              return .other
+        }
+    }
+
+    /// The catalogue sports that are indoor machines by name (`WorkoutCatalog`), matching the
+    /// "Indoor" tag the workout picker shows. Pool swim is left out: a pool is not always indoors.
+    private static func isIndoor(sport: String) -> Bool {
+        switch sport.lowercased() {
+        case "treadmill run", "treadmill walk", "indoor cycle", "row machine", "elliptical": return true
+        default: return false
         }
     }
 

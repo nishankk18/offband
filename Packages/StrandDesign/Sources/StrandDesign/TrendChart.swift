@@ -2,6 +2,14 @@
 // TrendChart is a Swift Charts view with .onContinuousHover (unavailable on watchOS); the watch
 // never shows it, so the whole file is excluded there. iOS/macOS unchanged.
 import SwiftUI
+
+/// Stamped while a bar-chart scrub is in flight. The ancestor swipe gestures (tab switch, day flip)
+/// recognise simultaneously with it, so they read this to stand down for a drag that began on a chart
+/// (Refs #1342).
+public enum ChartScrubGate {
+    public static var lastScrubAt = Date.distantPast
+    public static var isRecent: Bool { Date().timeIntervalSince(lastScrubAt) < 0.3 }
+}
 import Charts
 
 // MARK: - Trend Chart (§9.4 Trends)
@@ -501,6 +509,7 @@ public struct TrendChart: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard showsHover, showsBars else { return }
+                        ChartScrubGate.lastScrubAt = Date()
                         let x = min(max(value.location.x, plot.minX), plot.maxX)
                         selectedPoint = nearestPoint(toX: x, proxy: proxy, plot: plot)
                         holdingBar = true

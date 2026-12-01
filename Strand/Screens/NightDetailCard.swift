@@ -17,6 +17,9 @@ import WhoopStore
 /// rendered from the shared [SleepModel].
 struct NightDetailCard: View {
     let model: SleepModel
+    /// The hero's already-resolved efficiency for `model.night`, so the tile value and the hero line
+    /// come from one resolver. nil (the Today hosts) keeps the daily-series value. Refs #2930
+    var nightEfficiencyPct: Double? = nil
 
     private let tileColumns = [GridItem(.adaptive(minimum: 168), spacing: NoopMetrics.gap)]
 
@@ -61,7 +64,8 @@ struct NightDetailCard: View {
 
                 StatTile(
                     label: "Efficiency",
-                    value: pctValue(eff.latest),
+                    // A carried prior-day tile keeps its own stamped value; it is not this night's read.
+                    value: pctValue((eff.latestDay == nil ? nightEfficiencyPct : nil) ?? eff.latest),
                     caption: tileCaption(latestDay: eff.latestDay, latest: eff.latest,
                                          typical: eff.typical, suffix: "%"),
                     accent: StrandPalette.statusPositive,

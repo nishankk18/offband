@@ -36,6 +36,39 @@ final class DatabaseIntegrityTests: XCTestCase {
         }
     }
 
+    // MARK: - Consistent snapshot for export (Refs #2885)
+
+    /// The export archives a `VACUUM INTO` snapshot taken while the store's pool is still open. Rows that
+    /// were never checkpointed must be in the copy, the copy must open by itself and pass quick_check,
+    /// and an unwritable target must throw rather than leave the caller to archive something else.
+    func testSnapshotOfAnOpenStoreCarriesUncheckpointedRows() async throws {
+        let live = tmp.appendingPathComponent("live.sqlite")
+        let store = try await WhoopStore(path: live.path)
+        for ts in 1...50 {
+            try await store.recordEvent(deviceId: "my-whoop", ts: ts, kind: "TEST", payloadJSON: "{}")
+        }
+        let wal = try XCTUnwrap(
+            (try FileManager.default.attributesOfItem(atPath: live.path + "-wal"))[.size] as? NSNumber)
+        XCTAssertGreaterThan(wal.int64Value, 0, "precondition: the rows must still be in the WAL")
+
+        let copy = tmp.appendingPathComponent("snapshot.sqlite")
+        try WhoopStore.writeSnapshot(ofDatabaseAt: live.path, to: copy.path)
+
+        XCTAssertNil(DatabaseIntegrity.quickCheckFailure(atPath: copy.path))
+        var config = Configuration()
+        config.readonly = true
+        let count = try await DatabaseQueue(path: copy.path, configuration: config).read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM event WHERE kind = 'TEST'")
+        }
+        XCTAssertEqual(count, 50)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path + "-wal"),
+                       "the snapshot is a single file with no sidecar to lose")
+        // The target already exists now: a second snapshot onto it must fail loudly.
+        XCTAssertThrowsError(try WhoopStore.writeSnapshot(ofDatabaseAt: live.path, to: copy.path))
+        // Still usable afterwards: the snapshot connection did not disturb the open store.
+        try await store.recordEvent(deviceId: "my-whoop", ts: 51, kind: "TEST", payloadJSON: "{}")
+    }
+
     // MARK: - quickCheckFailure over real files
 
     func testHealthyDatabasePassesQuickCheck() throws {

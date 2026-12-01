@@ -28,14 +28,20 @@ struct AutoWorkoutCard: View {
     @State private var saving = false
 
     var body: some View {
-        Group {
-            if autoDetectEnabled, !handledThisSession, let w = candidate {
-                card(for: w)
+        // A `.task` on a Group whose only child is conditional attaches to nothing while that child is
+        // absent, so the first scan never ran and no suggestion could ever load. The zero-height anchor
+        // gives the task a view to live on; it is mounted only while the toggle is on. Refs #2808
+        if autoDetectEnabled {
+            ZStack(alignment: .top) {
+                Color.clear.frame(height: 0)
+                if !handledThisSession, let w = candidate {
+                    card(for: w)
+                }
             }
-        }
-        // Re-scan whenever the data refreshes (a sync bumps refreshSeq) or the toggle flips on.
-        .task(id: AutoWorkoutLoadKey(seq: repo.refreshSeq, enabled: autoDetectEnabled)) {
-            await reload()
+            // Re-scan whenever the data refreshes (a sync bumps refreshSeq) or the toggle flips on.
+            .task(id: AutoWorkoutLoadKey(seq: repo.refreshSeq, enabled: autoDetectEnabled)) {
+                await reload()
+            }
         }
     }
 

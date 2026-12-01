@@ -207,6 +207,20 @@ public actor WhoopStore {
         }
     }
 
+    /// Write a transactionally consistent copy of the database at `path` to `snapshotPath` with
+    /// `VACUUM INTO`. A byte copy of the main file while the pool is open can be torn by a concurrent
+    /// checkpoint and misses pages still in the WAL; this reads one snapshot (WAL included) over its own
+    /// read-only connection, so the store's writer is neither blocked nor able to disturb it. The path is
+    /// bound, not interpolated. Throws when the copy cannot be written (`snapshotPath` already exists, or
+    /// the disk is full); callers must surface that rather than fall back to the live file. Refs #2885.
+    public static func writeSnapshot(ofDatabaseAt path: String, to snapshotPath: String) throws {
+        var config = Configuration()
+        config.readonly = true
+        try DatabaseQueue(path: path, configuration: config).writeWithoutTransaction { db in
+            try db.execute(sql: "VACUUM INTO ?", arguments: [snapshotPath])
+        }
+    }
+
     /// Permanently delete every recorded sample/derived row for one device across all `deviceId`-keyed
     /// tables (16+ `DELETE FROM <table> WHERE deviceId = ?` in one GRDB transaction). Wraps the
     /// synchronous `DeviceRegistryStore.deleteAllData` so the heavy multi-table write runs on the actor's

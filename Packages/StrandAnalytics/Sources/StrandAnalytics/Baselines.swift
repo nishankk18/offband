@@ -499,6 +499,19 @@ public enum Baselines {
         return (dropped, fmt.string(from: Date(timeIntervalSince1970: epoch)))
     }
 
+    /// The first `yyyy-MM-dd` day the epoch-aware fold still counts, so a display-side baseline can drop
+    /// the same nights by key comparison (`day < firstCountedDay`). nil when no recalibration is set.
+    /// Same rule as the fold: a day is dropped when its UTC day-start precedes the epoch. Refs #2818
+    public static func firstCountedDay(baselineEpoch: Double) -> String? {
+        guard baselineEpoch > 0 else { return nil }
+        let fmt = DateFormatter()
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.string(from: Date(timeIntervalSince1970: (baselineEpoch / 86_400).rounded(.up) * 86_400))
+    }
+
     public static func foldHistory(_ values: [Double?], dayKeys: [String], cfg: MetricCfg,
                                    baselineEpoch: Double? = nil) -> BaselineState {
         let epoch = baselineEpoch ?? hrvBaselineEpoch()

@@ -856,7 +856,9 @@ struct StressModel {
 
     /// Build from oldest→newest daily metrics plus any stored "stress" series.
     /// Returns nil only when there is no usable signal at all.
-    init?(days: [DailyMetric], stored: [(day: String, value: Double)]) {
+    init?(days: [DailyMetric], stored: [(day: String, value: Double)],
+          hrvEpoch: Double = Baselines.hrvBaselineEpoch(),
+          recoveryEpoch: Double = Baselines.recoveryBaselineEpoch()) {
         // Stored values keyed by day, clamped to 0–3.
         let storedByDay: [String: Double] = Dictionary(
             stored.map { ($0.day, min(max($0.value, 0), 3)) },
@@ -879,8 +881,12 @@ struct StressModel {
         // against its own recent past rather than itself.
         let baseline = idx > 0 ? Array(days[0..<idx].suffix(30)) : []
 
-        let rhrBase = baseline.compactMap { $0.restingHr }.map(Double.init)
-        let hrvBase = baseline.compactMap { $0.avgHrv }
+        // Nights before a manual recalibration no longer feed the baseline, matching the Charge fold
+        // (resting HR on the recovery epoch, HRV on its own). "" sorts before every day key. Refs #2818
+        let rhrFrom = Baselines.firstCountedDay(baselineEpoch: recoveryEpoch) ?? ""
+        let hrvFrom = Baselines.firstCountedDay(baselineEpoch: hrvEpoch) ?? ""
+        let rhrBase = baseline.filter { $0.day >= rhrFrom }.compactMap { $0.restingHr }.map(Double.init)
+        let hrvBase = baseline.filter { $0.day >= hrvFrom }.compactMap { $0.avgHrv }
 
         let meanRHR = StressMath.mean(rhrBase)
         let sdRHR   = StressMath.std(rhrBase, mean: meanRHR)

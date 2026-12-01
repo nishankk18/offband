@@ -1095,6 +1095,9 @@ private struct MultiTooltip: View {
         // parser above still uses en_US_POSIX for stable yyyy-MM-dd parsing. Same pattern + device locale
         // as the Android twin so both localize consistently.
         f.locale = Locale.autoupdatingCurrent
+        // The hovered day is a UTC-parsed day key, so it prints in UTC; local time showed the previous
+        // day in zones behind UTC.
+        f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "EEE d MMM yyyy"
         return f
     }()

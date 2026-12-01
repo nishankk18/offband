@@ -810,8 +810,11 @@ struct InsightsView: View {
         // Baseline = behaviour-ABSENT days BEFORE the start (with/without model, matching
         // Behaviour Effects). Restricting to absent days is triage fix (c): "Baseline" vs
         // "Intervention" is now an honest present-vs-absent contrast, not a raw pre/post window.
+        // Only days explicitly logged No count as "without"; a never-logged day is unknown, the same
+        // rule Behaviour Effects applies through `controls`. Refs #2923
+        let controlDays = controls[behavior] ?? []
         let baselineDays = outcomeDays.keys
-            .filter { $0 < experimentStartedDay && !loggedDays.contains($0) }
+            .filter { $0 < experimentStartedDay && controlDays.contains($0) }
             .sorted()
             .suffix(max(1, experimentBaselineDays))
         // Intervention = the first `duration` outcome days in the window where the behaviour
