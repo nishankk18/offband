@@ -386,9 +386,9 @@ A strap holds one Bluetooth connection at a time, so only one app can be connect
 </details>
 
 <details>
-<summary><strong>Why does some text inside the app still say NOOP?</strong></summary>
+<summary><strong>Why do a few places in the app still say NOOP?</strong></summary>
 <br>
-The name under the icon and the main wordmark say Offband. Many deeper screens still use the base app's name. Renaming the rest is on the list below.
+On purpose. The update check, the "What's new" history and the support and donation links all belong to the base project, so they keep its name. Everything else says Offband.
 </details>
 
 <details>
@@ -405,7 +405,6 @@ No. The license allows personal and other non-commercial use only.
 
 ## What's next
 
-- [ ] Rename the remaining in-app text
 - [ ] Check the brief widget and the evening brief on a real phone
 - [ ] A ready-made `.ipa` for sideloading
 - [ ] Bring the fork's changes to Android, or offer them to NOOP

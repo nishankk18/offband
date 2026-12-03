@@ -89,10 +89,10 @@ struct BloodPressureView: View {
                 } else {
                     // Apple Health does not tell an app whether a read was refused, so both causes
                     // are named rather than one being guessed.
-                    message("No blood pressure readings found. Either Apple Health has none yet, or NOOP is not allowed to read them: check Settings, Health, Data Access & Devices, NOOP.")
+                    message("No blood pressure readings found. Either Apple Health has none yet, or Offband is not allowed to read them: check Settings, Health, Data Access & Devices, Offband.")
                 }
             }
-            Text("A WHOOP strap has no blood-pressure sensor, so these come from a cuff that writes to Apple Health, or from readings you add in the Health app. NOOP shows them as recorded and makes no judgement about them. Not a medical device.")
+            Text("A WHOOP strap has no blood-pressure sensor, so these come from a cuff that writes to Apple Health, or from readings you add in the Health app. Offband shows them as recorded and makes no judgement about them. Not a medical device.")
                 .font(StrandFont.caption)
                 .foregroundStyle(StrandPalette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

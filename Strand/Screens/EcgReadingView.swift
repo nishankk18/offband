@@ -157,7 +157,7 @@ struct EcgReadingView: View {
             Button("Turn on") { ecgEnabled = true }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("NOOP will send the strap its ECG start and stop commands when you tap Start reading or Stop. This is experimental and has not been checked on hardware by this project.")
+            Text("Offband will send the strap its ECG start and stop commands when you tap Start reading or Stop. This is experimental and has not been checked on hardware by this project.")
         }
         .confirmationDialog("Write this wrist to the strap?", isPresented: Binding(
             get: { pendingWrist != nil }, set: { if !$0 { pendingWrist = nil } }), titleVisibility: .visible) {
@@ -291,7 +291,7 @@ struct EcgReadingView: View {
                                      set: { if $0 { confirmingEnable = true } else { ecgEnabled = false } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ECG commands").font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                        Text("Lets NOOP send the strap its ECG start and stop commands. Experimental.")
+                        Text("Lets Offband send the strap its ECG start and stop commands. Experimental.")
                             .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                     }
                 }
@@ -346,7 +346,7 @@ struct EcgReadingView: View {
     }
 
     private var noticeCard: some View {
-        Text("Experimental, and not a medical device. This shows the strap's electrical trace and its own heart-rate figure only. It does not check your heart rhythm and cannot detect or rule out any condition. NOOP has not validated this flow on hardware; the trace is in the strap's unscaled units.")
+        Text("Experimental, and not a medical device. This shows the strap's electrical trace and its own heart-rate figure only. It does not check your heart rhythm and cannot detect or rule out any condition. Offband has not validated this flow on hardware; the trace is in the strap's unscaled units.")
             .font(StrandFont.caption)
             .foregroundStyle(StrandPalette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
