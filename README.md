@@ -43,11 +43,11 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG, an Oura ring, or a heart-rate strap o
 
 <br>
 
-<img src="docs/offband/today.png" alt="Today: the latest coach note above three rings for Charge, Effort and Rest" width="230">
+<img src="docs/offband/today.png" alt="Today: the latest coach note above three rings for Charge, Effort and Rest" width="30%">
 &nbsp;&nbsp;
-<img src="docs/offband/coach.png" alt="Coach: an afternoon check-in written by the on-device model" width="230">
+<img src="docs/offband/coach.png" alt="Coach: an afternoon check-in written by the on-device model" width="30%">
 &nbsp;&nbsp;
-<img src="docs/offband/sleep.png" alt="Sleep: last night's score, bedtime and wake time" width="230">
+<img src="docs/offband/sleep.png" alt="Sleep: last night's score, bedtime and wake time" width="30%">
 
 <p><em>Today with the latest coach note and three rings &middot; the on-device Coach &middot; last night's sleep</em></p>
 
