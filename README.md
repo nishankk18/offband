@@ -18,6 +18,12 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG over Bluetooth, keeps every reading in
 </p>
 
 <p>
+  <a href="https://github.com/nishankk18/offband/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/nishankk18/offband?style=flat-square&color=F5C542&logo=github&logoColor=white&label=stars"></a>
+  <a href="https://github.com/nishankk18/offband/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/nishankk18/offband?style=flat-square&color=4C9BFF"></a>
+  <a href="https://github.com/nishankk18/offband/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/nishankk18/offband?style=flat-square&color=A9C4DE"></a>
+</p>
+
+<p>
   <a href="#what-you-get"><strong>Features</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#screens"><strong>Screens</strong></a>
@@ -47,7 +53,11 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG over Bluetooth, keeps every reading in
 
 ---
 
-## Overview
+## Why Offband
+
+| 0 | 0 | 3 | 3 | 22 | 2,323 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| servers | accounts | scores on one screen | coach briefs a day | fixes on top of the base app | automated tests passing |
 
 You bought the strap, so the numbers it records are yours. Offband reads them straight from the strap and works them out on the phone:
 
@@ -279,7 +289,15 @@ No. The license allows personal and other non-commercial use only.
 - [ ] A ready-made `.ipa` for sideloading
 - [ ] Bring the fork's changes to Android, or offer them to NOOP
 
-Bug reports and pull requests are welcome. Please say which strap and iOS version you used.
+## Contributing
+
+Bug reports and pull requests are welcome.
+
+- **Report a bug:** open an [issue](https://github.com/nishankk18/offband/issues) and say which strap, which iOS version, and what you expected to happen.
+- **Send a change:** keep it to one thing, say how you tested it, and note whether it was tried on a real strap. Bluetooth behaviour cannot be proven by a build alone.
+- **Never add** a command that could reset, wipe or update a strap, or anything that sends data to a server. [`AGENTS.md`](AGENTS.md) has the full ground rules.
+
+If Offband saves you a subscription or just gives you your own numbers back, a ⭐ is the easiest way to help someone else find it.
 
 ## Built on NOOP
 
