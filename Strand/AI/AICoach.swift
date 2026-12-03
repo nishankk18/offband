@@ -863,9 +863,12 @@ final class AICoachEngine: ObservableObject {
         defer { sending = false; persistMessages() }
 
         let slot = CoachBriefScheduler.currentSlot()
-        let context = await buildFullContext()
+        await loadIfNeeded()
+        let liveEffort = await repo.liveTodayEffort()
+        let context = await buildFullContext(liveTodayEffort: liveEffort)
         let wire: [(role: ChatMessage.Role, content: String)] =
-            [(.user, context + "\n\n---\n\n" + Self.briefInstruction(for: slot) + missingTodayNote())]
+            [(.user, context + "\n\n---\n\n" + Self.briefInstruction(for: slot)
+              + todayFiguresNote(liveEffort: liveEffort))]
 
         let prefix = slot.title + "\n\n"
         let placeholder = ChatMessage(role: .assistant, text: prefix)
@@ -938,19 +941,39 @@ final class AICoachEngine: ObservableObject {
     Three parts only: no tables and no week plan.
     """
 
-    /// Names in words which of today's headline figures are missing. The data summary marks them with
-    /// a dash, which a small model turns into "Charge: 0".
-    private func missingTodayNote() -> String {
+    /// Today's headline figures in one sentence, then in words which are missing. A small model asked
+    /// for "my effort so far" otherwise quotes a nearby number (today's workout, a 30-day average), and
+    /// turns the summary's dash for a missing figure into "Charge: 0".
+    func todayFiguresNote(liveEffort: Double?) -> String {
         guard let today = repo.today else {
             return " There is no data for today yet: say so, and do not present an older day as today."
         }
-        var missing: [String] = []
-        if today.recovery == nil { missing.append("charge") }
-        if today.avgHrv == nil { missing.append("HRV") }
-        if today.totalSleepMin == nil { missing.append("rest") }
-        guard !missing.isEmpty else { return "" }
-        return " Not measured yet today: \(missing.joined(separator: ", ")). Say that in words, " +
-            "and never write 0 or a dash for them."
+        return Self.todayFiguresNote(
+            charge: today.recovery,
+            effort: StrainScorer.effectiveEffort(live: liveEffort, stored: today.strain),
+            sleepMin: today.totalSleepMin, hrv: today.avgHrv)
+    }
+
+    /// Pure so it is testable without a repository.
+    static func todayFiguresNote(charge: Double?, effort: Double?, sleepMin: Double?, hrv: Double?) -> String {
+        let figures: [(name: String, text: String?)] = [
+            ("charge", charge.map { "charge \(Int($0.rounded()))" }),
+            ("effort", effort.map { "effort " + String(format: "%.1f", $0) }),
+            ("rest", sleepMin.map { String(format: "sleep %.1fh", $0 / 60) }),
+            ("HRV", hrv.map { "HRV \(Int($0.rounded())) ms" }),
+        ]
+        let have = figures.compactMap(\.text)
+        let missing = figures.filter { $0.text == nil }.map(\.name)
+        var note = ""
+        if !have.isEmpty {
+            note += " Today's figures are: \(have.joined(separator: ", ")). Quote these for today. "
+                + "A workout's effort is that one session's, not the day's."
+        }
+        if !missing.isEmpty {
+            note += " Not measured yet today: \(missing.joined(separator: ", ")). Say that in words, "
+                + "and never write 0 or a dash for them."
+        }
+        return note
     }
 
     private static func briefAsk(for slot: CoachBriefSlot, now: Date) -> String {
@@ -991,9 +1014,12 @@ final class AICoachEngine: ObservableObject {
         // the AI switched off.
         guard CoachBriefScheduler.coachMasterEnabled else { return nil }
         guard isConfigured, dataConsent, let key = resolvedKey else { return nil }
-        let context = await buildFullContext()
+        await loadIfNeeded()
+        let liveEffort = await repo.liveTodayEffort()
+        let context = await buildFullContext(liveTodayEffort: liveEffort)
         let wire: [(role: ChatMessage.Role, content: String)] =
-            [(.user, context + "\n\n---\n\n" + Self.briefInstruction(for: slot) + missingTodayNote())]
+            [(.user, context + "\n\n---\n\n" + Self.briefInstruction(for: slot)
+              + todayFiguresNote(liveEffort: liveEffort))]
         guard let reply = try? await callProvider(key: key, messages: wire) else { return nil }
         let clean = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         return clean.isEmpty ? nil : clean
@@ -1001,8 +1027,19 @@ final class AICoachEngine: ObservableObject {
 
     /// Full data context = the metrics summary + recent workouts (+ an OPT-IN on-device-signals summary
     /// when the second consent is on). Used when the user has granted data access.
-    func buildFullContext() async -> String {
-        var ctx = buildContext()
+    /// The data summary reads `repo.days`, which is empty until the repository's first load finishes. A
+    /// brief written as the app opens ran ahead of that load, was told there was no wearable data, and
+    /// invented a charge and an effort from the workouts list and the system prompt.
+    private func loadIfNeeded() async {
+        if !repo.loaded { await repo.refresh() }
+    }
+
+    func buildFullContext(liveTodayEffort: Double?? = nil) async -> String {
+        await loadIfNeeded()
+        // A caller that already scored today's live effort passes it in, so it is not scored twice.
+        let live: Double?
+        if let liveTodayEffort { live = liveTodayEffort } else { live = await repo.liveTodayEffort() }
+        var ctx = buildContext(liveTodayEffort: live)
         ctx += "\n\n" + (await recentWorkoutsBlock())
         // Derived stress: a single Baevsky Stress Index summary line over today's R-R, computed the same
         // way StressView does. Gated here under `dataConsent` (the caller only reaches buildFullContext()
@@ -1237,7 +1274,10 @@ final class AICoachEngine: ObservableObject {
     /// Build a compact plain-text summary of the user's recent data: last ~14 days of
     /// recovery/strain/sleep-hours/HRV/restingHR where present, plus 30-day averages, plus a few
     /// recent workouts. Kept well under ~1500 tokens. If there's no data, it says so.
-    func buildContext() -> String {
+    ///
+    /// `liveTodayEffort` is today's in-progress score. Today shows the larger of it and the stored row,
+    /// so today's line must too, or the Coach quotes a lower effort than the ring beside it.
+    func buildContext(liveTodayEffort: Double? = nil) -> String {
         let days = repo.days // oldest → newest
         var lines: [String] = ["USER BIOMETRIC SUMMARY (the user's own wearable data):"]
 
@@ -1254,8 +1294,11 @@ final class AICoachEngine: ObservableObject {
         lines.append("")
         lines.append("Recent days (newest first) — charge(0-100), effort(0-100), rest/sleep(h), "
                      + "deep/REM/light(h), eff(%), HRV(ms), RHR(bpm). A dash means NOT MEASURED, not zero:")
+        let todayKey = repo.today?.day
         for d in recent {
-            lines.append("  " + dayLine(d))
+            let effort = d.day == todayKey
+                ? StrainScorer.effectiveEffort(live: liveTodayEffort, stored: d.strain) : d.strain
+            lines.append("  " + dayLine(d, effort: effort))
         }
 
         // 30-day averages.
@@ -1292,7 +1335,7 @@ final class AICoachEngine: ObservableObject {
         for w in rows.prefix(limit) {
             var parts = ["  \(dateString(w.startTs)) \(w.sport)"]
             if let dur = w.durationS { parts.append("\(Int((dur / 60).rounded())) min") }
-            if let s = w.strain { parts.append("effort \(String(format: "%.1f", s))") }
+            if let s = w.strain { parts.append("session effort \(String(format: "%.1f", s))") }
             if let hr = w.avgHr { parts.append("avg HR \(hr)") }
             if let kcal = w.energyKcal { parts.append("\(Int(kcal.rounded())) kcal") }
             if let dist = w.distanceM {
@@ -1309,10 +1352,11 @@ final class AICoachEngine: ObservableObject {
     /// Swift's `buildContext()` takes no arguments (it reads the repo), unlike the Kotlin twin which is
     /// handed the day list — so without this the formatter has no seam and the Swift half of a change
     /// with fifteen Kotlin tests would ship untested.
-    func dayLine(_ d: DailyMetric) -> String {
+    func dayLine(_ d: DailyMetric, effort: Double?? = nil) -> String {
+        let effort = effort ?? d.strain
         var parts: [String] = [d.day + ":"]
         parts.append("charge " + (d.recovery.map { "\(Int($0.rounded()))" } ?? "—"))
-        parts.append("effort " + (d.strain.map { String(format: "%.1f", $0) } ?? "—"))
+        parts.append("effort " + (effort.map { String(format: "%.1f", $0) } ?? "—"))
         parts.append("rest " + (d.totalSleepMin.map { String(format: "%.1fh", $0 / 60) } ?? "—"))
         // The stage breakdown and efficiency, which the coach could not see at all: a user asked why it
         // said it had no access to sleep stages, and it was answering honestly — `rest 7.8h` was every

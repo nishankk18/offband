@@ -28,6 +28,14 @@ final class AICoachSleepContextTests: XCTestCase {
         XCTAssertTrue(line.contains("eff 94%"), line)
     }
 
+    /// Today shows the larger of the live score and the stored row; the Coach's line for today is handed
+    /// the same figure, so the brief cannot quote a lower effort than the ring beside it.
+    func testTodayLineQuotesTheEffortItIsGiven() {
+        XCTAssertTrue(engine().dayLine(day(), effort: 59.9).contains("effort 59.9"), "live effort wins")
+        XCTAssertTrue(engine().dayLine(day()).contains("effort 12.3"), "stored row by default")
+        XCTAssertTrue(engine().dayLine(day(), effort: .some(nil)).contains("effort —"), "no score at all")
+    }
+
     /// A night with no staging says so rather than the field vanishing, so the model cannot read a
     /// missing stage as a zero.
     func testUnstagedNightReportsDashesNotSilence() {

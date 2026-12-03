@@ -42,6 +42,21 @@ final class CoachBriefSlotTests: XCTestCase {
         XCTAssertEqual(asked.count, CoachBriefSlot.allCases.count)
     }
 
+    /// The brief request states today's figures outright, so a small model does not quote a workout's
+    /// effort or an average as the day's, and names what is missing instead of leaving a dash.
+    func testTodayFiguresNoteStatesWhatExistsAndNamesWhatIsMissing() {
+        let full = AICoachEngine.todayFiguresNote(charge: 57.8, effort: 59.94, sleepMin: 409, hrv: 111.2)
+        XCTAssertTrue(full.contains("charge 58, effort 59.9, sleep 6.8h, HRV 111 ms"), full)
+        XCTAssertFalse(full.contains("Not measured"), full)
+
+        let partial = AICoachEngine.todayFiguresNote(charge: nil, effort: 12, sleepMin: nil, hrv: nil)
+        XCTAssertTrue(partial.contains("Today's figures are: effort 12.0."), partial)
+        XCTAssertTrue(partial.contains("Not measured yet today: charge, rest, HRV."), partial)
+
+        let none = AICoachEngine.todayFiguresNote(charge: nil, effort: nil, sleepMin: nil, hrv: nil)
+        XCTAssertFalse(none.contains("Today's figures"), none)
+    }
+
     func testPlainTextDropsTheHeadingAndTheMarkdownMarks() {
         let brief = "### **Today's Coaching Brief**\n\n**1. Readiness:** charge `67`, HRV low\n- Train *hard*"
         XCTAssertEqual(CoachBriefScheduler.plainText(brief),
