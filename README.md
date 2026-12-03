@@ -6,7 +6,7 @@
 
 ### Your WHOOP strap, read on your own iPhone. No account, no cloud, and a coach that runs on the device.
 
-Offband pairs with a WHOOP 4.0, 5.0 or MG over Bluetooth, keeps every reading in a database on your phone, and turns it into three daily scores, sleep, trends and plain-language coaching.
+Offband pairs with a WHOOP 4.0, 5.0 or MG, an Oura ring, or a heart-rate strap over Bluetooth, keeps every reading in a database on your phone, and turns it into three daily scores, sleep, trends and plain-language coaching.
 
 <p>
   <img alt="Platform: iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-4C9BFF?style=flat-square">
@@ -26,7 +26,11 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG over Bluetooth, keeps every reading in
 <p>
   <a href="#what-you-get"><strong>Features</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="#screens"><strong>Screens</strong></a>
+  <a href="#feature-tour"><strong>Tour</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#supported-bands-and-devices"><strong>Devices</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#why-offband-over-noop"><strong>vs NOOP</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#build-it"><strong>Build it</strong></a>
   &nbsp;&middot;&nbsp;
@@ -55,7 +59,7 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG over Bluetooth, keeps every reading in
 
 ## Why Offband
 
-| 0 | 0 | 3 | 3 | 22 | 2,323 |
+| 0 | 0 | 3 | 3 | 24 | 2,325 |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | servers | accounts | scores on one screen | coach briefs a day | fixes on top of the base app | automated tests passing |
 
@@ -84,7 +88,7 @@ You bought the strap, so the numbers it records are yours. Offband reads them st
 | **Honest numbers** | The Coach is told which of today's figures are missing and is asked not to invent them. A live heart-rate banner only shows during a workout. |
 
 <details>
-<summary><strong>Fixes on top of the base app (22)</strong></summary>
+<summary><strong>Fixes on top of the base app (24)</strong></summary>
 
 <br>
 
@@ -112,6 +116,8 @@ You bought the strap, so the numbers it records are yours. Offband reads them st
 | Dates | Day captions showed the previous day in time zones behind UTC |
 | Copy | Empty metric pages now say strap metrics fill in by themselves |
 | Experiments | The baseline counts explicit "No" days only |
+| Coach | A brief written as the app opened was given no data and made figures up; it now waits for the day's numbers |
+| Coach | A brief states today's figures outright and uses the live effort the ring shows; a workout's effort is labelled as that session's |
 
 </details>
 
@@ -135,7 +141,9 @@ Offband keeps everything [NOOP](https://github.com/ryanbr/noop) already does on 
 
 The full guide to those screens lives in the [NOOP README](https://github.com/ryanbr/noop#features).
 
-## Screens
+## Feature tour
+
+Every screen below is the real app, running on demo data.
 
 <table width="100%">
 <tr>
@@ -147,48 +155,162 @@ The full guide to those screens lives in the [NOOP README](https://github.com/ry
 <td align="center" valign="top" width="25%">
 <img src="docs/offband/coach.png" alt="Coach screen"><br>
 <strong>Coach</strong><br>
-<em>Afternoon check-in from the on-device model</em>
+<em>Runs on the phone, no API key</em>
 </td>
 <td align="center" valign="top" width="25%">
 <img src="docs/offband/sleep.png" alt="Sleep screen"><br>
 <strong>Sleep</strong><br>
-<em>Last night's score, bedtime, wake time</em>
+<em>Score, bedtime, wake time, past nights</em>
 </td>
 <td align="center" valign="top" width="25%">
 <img src="docs/offband/trends.png" alt="Trends screen"><br>
 <strong>Trends</strong><br>
-<em>The week in review</em>
+<em>Week in review and a shareable recap</em>
 </td>
 </tr>
 </table>
 
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/workouts.png" alt="Workouts screen"><br>
+<strong>Workouts</strong><br>
+<em>Detected and manual sessions, effort by sport</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/stress.png" alt="Stress screen"><br>
+<strong>Stress</strong><br>
+<em>Autonomic load through your waking day</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/insights.png" alt="Insights screen"><br>
+<strong>Insights</strong><br>
+<em>A daily journal that learns what moves your scores</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/explore.png" alt="Explore screen"><br>
+<strong>Explore</strong><br>
+<em>Every signal, one tap deep</em>
+</td>
+</tr>
+</table>
+
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/compare.png" alt="Compare screen"><br>
+<strong>Compare</strong><br>
+<em>Overlay any signals on one timeline</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/charge-breakdown.png" alt="Charge breakdown screen"><br>
+<strong>Charge breakdown</strong><br>
+<em>What pushed today's score up or down</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/fitness-age.png" alt="Fitness Age screen"><br>
+<strong>Fitness Age</strong><br>
+<em>VO₂ max estimate against your age</em>
+</td>
+<td align="center" valign="top" width="25%">
+<img src="docs/offband/vitality.png" alt="Vitality screen"><br>
+<strong>Vitality</strong><br>
+<em>A wellness estimate from your habits</em>
+</td>
+</tr>
+</table>
+
+| Screen | What you can do there |
+| :--- | :--- |
+| **Today** | See Charge, Effort and Rest on three rings, read the latest coach note, start a session, and scan your key metrics. |
+| **Coach** | Ask about your numbers in plain language. Get a morning brief, an afternoon check-in and an evening wind-down. |
+| **Sleep** | Last night's score, time asleep, bedtime and wake time, sleep marks, alarms, and every past night. |
+| **Trends** | Weekly and monthly views of all three scores, what changed, and a one-page recap to share. |
+| **Live** | Real-time heart rate from the strap, plus an ECG reading on the WHOOP MG. |
+| **Workouts** | Start or add a workout, see detected sessions, time in each heart-rate zone and effort by sport. |
+| **Stress** | A stress level through the day, with resting heart rate, HRV and calm time against your baseline. |
+| **Insights** | Answer a short daily journal and see which habits help or hurt your Charge. |
+| **Explore** | Open any single metric, from average heart rate to VO₂ max, and follow it over time. |
+| **Compare** | Overlay two to four signals on one chart to see how they move together. |
+| **Charge breakdown** | See what shaped today's Charge: HRV, resting heart rate, sleep, breathing rate, skin temperature. |
+| **Fitness Age and Vitality** | A VO₂ max estimate, a fitness age, and a wellness score, all worked out on the phone. |
+| **Breathe and Intervals** | Paced breathing and a silent interval timer that buzz on your wrist. |
+| **Blood pressure** | Cuff readings from Apple Health in one place. |
+| **Devices** | Pair several bands and straps and switch between them. |
+| **Widgets** | Scores, stress and the latest coach note on the Home Screen. |
+
 <p align="center"><sub>Screens are from the iOS simulator with the app's built-in demo data. The WHOOP label on a ring names where that reading came from.</sub></p>
 
-## Offband or NOOP?
+## Why Offband over NOOP
 
-Offband is a fork, and it is narrower on purpose.
+Offband starts from NOOP and adds what a daily iPhone user was missing.
 
 | | Offband | NOOP |
 | :--- | :--- | :--- |
-| Focus | iPhone, daily use with a WHOOP MG | iPhone, Android and Mac |
-| On-device Coach | Yes | Bring your own key |
-| Scheduled briefs | Three a day | One a day |
-| Today | Three rings | One ring |
-| Ready-made downloads | No, build from source | Yes, for all three platforms |
-| Tested on real hardware | WHOOP MG only | WHOOP 4.0, 5.0 and MG |
-| Android and Mac | Code is included but not changed or tested here | Maintained |
-| Apple Watch app | Not embedded in this build | Included |
+| Coach with no API key | ✅ Runs on the iPhone with Apple's on-device model | Needs your own cloud key or a local server |
+| Scheduled coach notes | ✅ Three a day: morning, afternoon, evening | One a day |
+| Notes where you look | ✅ Also a card at the top of Today | Notification, chat and widget |
+| Today at a glance | ✅ Three rings in one row, metrics above the fold | One large ring |
+| ECG reading screen for the MG | ✅ Live trace, contact and quality, saved readings | ECG commands, no reading screen |
+| Blood pressure | ✅ Cuff readings from Apple Health | Not shown |
+| Safer backups | ✅ Consistent snapshots; rollback keeps recent rows | Zipped the live database |
+| Extra fixes | ✅ 24 on top of the base app | — |
+
+Where NOOP is still the better pick:
+
+| | Offband | NOOP |
+| :--- | :--- | :--- |
+| Android and Mac | Code included, not changed or tested here | ✅ Maintained |
+| Ready-made downloads | Build from source | ✅ For all three platforms |
+| Apple Watch app | Not embedded in this build | ✅ Included |
+| Hardware tested | WHOOP MG | ✅ WHOOP 4.0, 5.0 and MG, plus a large community |
+
+<sub>Compared with NOOP 12.1.0, the version Offband forked from. NOOP keeps moving and may have added some of this since.</sub>
 
 If you want Android, a Mac app or a ready-made download, use [NOOP](https://github.com/ryanbr/noop).
 
-## Strap support
+## Supported bands and devices
 
-| Strap | Status in Offband |
+Offband is not WHOOP-only. One app can hold several devices and switch between them.
+
+<p align="center">
+<img src="docs/offband/add-device.png" alt="Add a device: WHOOP 5.0 and MG, WHOOP 4.0, heart-rate strap, gym equipment, Oura ring, Amazfit" width="250">
+&nbsp;&nbsp;
+<img src="docs/offband/devices.png" alt="Devices: a Polar H10 and a WHOOP paired side by side" width="250">
+</p>
+
+| Device | Connection | What you get | Status |
+| :--- | :--- | :--- | :--- |
+| **WHOOP MG** | Bluetooth | Live heart rate, history sync, sleep, scores, ECG reading | ✅ Full. Used daily by the maintainer. |
+| **WHOOP 5.0** | Bluetooth | Live heart rate, history sync, sleep, scores | ✅ Full. Same protocol as the MG. |
+| **WHOOP 4.0** | Bluetooth | Live heart rate, history sync, sleep, scores | ✅ Full |
+| **Polar straps** (for example H10, Verity Sense) | Standard Bluetooth heart-rate service | Live heart rate and beat-to-beat intervals for HRV | ✅ Works |
+| **Wahoo straps** (for example TICKR) | Standard Bluetooth heart-rate service | Live heart rate and beat-to-beat intervals | ✅ Works |
+| **Coospo straps** | Standard Bluetooth heart-rate service | Live heart rate and beat-to-beat intervals | ✅ Works |
+| **Garmin HRM straps** | Standard Bluetooth heart-rate service | Live heart rate and beat-to-beat intervals | ✅ Works |
+| **Amazfit Helio** (heart-rate broadcast) | Standard Bluetooth heart-rate service | Live heart rate | ✅ Works |
+| **Any other strap with the standard heart-rate service** | Standard Bluetooth heart-rate service | Live heart rate; intervals if the strap sends them | ✅ Works |
+| **Gym equipment** (treadmill, indoor bike, rower, cross-trainer) | Bluetooth FTMS | Live workout data from the machine | ✅ Works |
+| **Garmin watches** | Broadcast Heart Rate mode | Live heart rate | 🧪 Experimental |
+| **Amazfit and Zepp bands** | Bluetooth | Live heart rate where the band exposes it | 🧪 Experimental |
+| **Xiaomi Smart Band 8, 9, 10** | Bluetooth, or Mi Fitness import | Live heart rate on bands that need no pairing; history by import | 🧪 Experimental |
+| **Oura Ring** (Gen 3; newer rings reported working) | Bluetooth, or cloud import | Overnight heart rate, sleep and activity, read locally | 🧪 Experimental. Replaces the Oura app while paired. |
+| **Apple Watch and iPhone** | Apple Health | Workouts, sleep and heart data already in Health | ✅ Import and optional sync |
+
+Bring your history too:
+
+| Source | How |
 | :--- | :--- |
-| WHOOP MG | Used daily by the maintainer |
-| WHOOP 5.0 | Same Bluetooth protocol as the MG; not tested here |
-| WHOOP 4.0 | Supported by the base app; not tested here |
-| Oura Ring | Experimental in the base app; not tested here |
+| WHOOP app | Import the CSV export |
+| Apple Health | Import `export.xml`, or connect Health directly |
+| Oura | Cloud import, off until you connect it |
+| Mi Fitness | Reads the Mi Fitness app's data on the phone |
+| Cronometer, MacroFactor | Nutrition CSV import |
+
+Not supported yet: Fitbit, and Garmin's deeper data (sleep, Body Battery). Both are researched in [`docs/DEVICE_SUPPORT_ROADMAP.md`](docs/DEVICE_SUPPORT_ROADMAP.md).
+
+> [!NOTE]
+> Device support comes from the base app. On this fork, only the WHOOP MG has been tested on real hardware. Scores, sleep staging and history sync need a WHOOP strap or an Oura ring; heart-rate straps give live heart rate and HRV.
 
 ## Build it
 
@@ -285,7 +407,6 @@ No. The license allows personal and other non-commercial use only.
 
 - [ ] Rename the remaining in-app text
 - [ ] Check the brief widget and the evening brief on a real phone
-- [ ] Make the Coach quote today's figures more reliably
 - [ ] A ready-made `.ipa` for sideloading
 - [ ] Bring the fork's changes to Android, or offer them to NOOP
 
