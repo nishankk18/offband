@@ -1,0 +1,16 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Offband">
+  <defs>
+    <linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#F5C542"/>
+      <stop offset="0.55" stop-color="#4C9BFF"/>
+      <stop offset="1" stop-color="#A9C4DE"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#0B0D10"/>
+  <rect x="1" y="1" width="510" height="510" rx="115" fill="none" stroke="#1D2228" stroke-width="2"/>
+  <!-- An open band: a ring with a gap at the top right, and the dot that has stepped out of it. -->
+  <circle cx="256" cy="256" r="132" fill="none" stroke="#161A1F" stroke-width="40"/>
+  <path d="M 349.3 162.7 A 132 132 0 1 0 388 256" fill="none" stroke="url(#g)" stroke-width="40" stroke-linecap="round"/>
+  <!-- Dot sits on the ring's own circle (r=132), centred in the gap at -22.5 degrees, as wide as the band. -->
+  <circle cx="378" cy="205.5" r="20" fill="#F5C542"/>
+</svg>
