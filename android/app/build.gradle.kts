@@ -23,7 +23,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.noop.whoop"
+        // Offband has its own id so it installs beside the base app instead of over it. The debug, staging
+        // and demo suffixes below still apply.
+        applicationId = "app.offband.android"
         minSdk = 26
         targetSdk = 34
         versionCode = 558

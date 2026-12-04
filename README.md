@@ -9,7 +9,7 @@
 Offband pairs with a WHOOP 4.0, 5.0 or MG, an Oura ring, or a heart-rate strap over Bluetooth, keeps every reading in a database on your phone, and turns it into three daily scores, sleep, trends and plain-language coaching.
 
 <p>
-  <img alt="Platform: iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-4C9BFF?style=flat-square">
+  <img alt="Platforms: iOS 17+ and Android 8+" src="https://img.shields.io/badge/platform-iOS%2017%2B%20%C2%B7%20Android%208%2B-4C9BFF?style=flat-square">
   <img alt="Works with WHOOP 4.0, 5.0 and MG" src="https://img.shields.io/badge/works%20with-WHOOP%204.0%20%C2%B7%205.0%20%C2%B7%20MG-A9C4DE?style=flat-square">
   <img alt="Local first" src="https://img.shields.io/badge/data-on%20your%20phone-F5C542?style=flat-square">
   <img alt="No account" src="https://img.shields.io/badge/account-none-F5C542?style=flat-square">
@@ -31,6 +31,10 @@ Offband pairs with a WHOOP 4.0, 5.0 or MG, an Oura ring, or a heart-rate strap o
   <a href="#supported-bands-and-devices"><strong>Devices</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#why-offband-over-noop"><strong>vs NOOP</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#build-it-with-an-ai-agent"><strong>Build with AI</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#android"><strong>Android</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#build-it"><strong>Build it</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,14 +264,15 @@ Where NOOP is still the better pick:
 
 | | Offband | NOOP |
 | :--- | :--- | :--- |
-| Android and Mac | Code included, not changed or tested here | ✅ Maintained |
-| Ready-made downloads | Build from source | ✅ For all three platforms |
+| Android | Builds from this repo under the Offband name; none of the iPhone additions yet | ✅ Maintained, with a ready-made APK |
+| Mac | Code included, not changed or tested here | ✅ Maintained |
+| Ready-made downloads | None; build it yourself or let an AI agent do it | ✅ For all three platforms |
 | Apple Watch app | Not embedded in this build | ✅ Included |
 | Hardware tested | WHOOP MG | ✅ WHOOP 4.0, 5.0 and MG, plus a large community |
 
 <sub>Compared with NOOP 12.1.0, the version Offband forked from. NOOP keeps moving and may have added some of this since.</sub>
 
-If you want Android, a Mac app or a ready-made download, use [NOOP](https://github.com/ryanbr/noop).
+If you want a Mac app or a ready-made download for any platform, use [NOOP](https://github.com/ryanbr/noop).
 
 ## Supported bands and devices
 
@@ -312,9 +317,57 @@ Not supported yet: Fitbit, and Garmin's deeper data (sleep, Body Battery). Both 
 > [!NOTE]
 > Device support comes from the base app. On this fork, only the WHOOP MG has been tested on real hardware. Scores, sleep staging and history sync need a WHOOP strap or an Oura ring; heart-rate straps give live heart rate and HRV.
 
+## Build it with an AI agent
+
+You don't need to know Xcode or Gradle. The repo ships with agent instructions ([`AGENTS.md`](AGENTS.md)), so a coding agent such as Claude Code can build and install it for you. Open your agent in an empty folder, plug in your phone, and paste one of these.
+
+**iPhone**
+
+```text
+Clone https://github.com/nishankk18/offband and install it on my connected iPhone.
+Read README.md and AGENTS.md first. Copy Config/BundleIdSecrets.example.xcconfig to
+Config/BundleIdSecrets.xcconfig and ask me for my own bundle prefix and Apple team.
+Run xcodegen generate, build the NOOPiOS scheme for my phone, install and launch it.
+Do not change the license or notice files, and never send a strap any command that
+could reset, wipe or update it.
+```
+
+**Android**
+
+```text
+Clone https://github.com/nishankk18/offband and install the Android app on my
+connected phone. Read README.md and AGENTS.md first. Use JDK 17 and the Android SDK.
+In the android folder run ./gradlew assembleFullDebug, then install the APK with adb.
+Do not change the license or notice files, and never send a strap any command that
+could reset, wipe or update it.
+```
+
+Want to look around with no strap? Ask for `assembleDemoDebug` instead: it builds a demo with 120 days of sample data.
+
+## Android
+
+The Android app builds from this repo with no signing key.
+
+**You need:** JDK 17 and the Android SDK (platform 35). A phone with Android 8 or later and USB debugging on.
+
+```bash
+cd android
+```
+
+```bash
+./gradlew assembleFullDebug
+```
+
+```bash
+adb install app/build/outputs/apk/full/debug/app-full-debug.apk
+```
+
+> [!NOTE]
+> Be clear about what this is. The Android app is the base app's Android client, built under the Offband name with its own app ID, so it installs beside NOOP instead of over it. It does **not** yet have the iPhone additions above: no on-device Coach, three briefs or three-ring Today. Most text inside it still says NOOP, and a self-built copy is labelled "Offband Staging". It has not been tested on a phone or a strap by this fork. There is no ready-made APK. More detail is in [`docs/ANDROID.md`](docs/ANDROID.md).
+
 ## Build it
 
-There is no ready-made download. You build Offband in Xcode and install it on your own iPhone.
+Prefer to do the iPhone build by hand? You build Offband in Xcode and install it on your own iPhone.
 
 **You need:** a Mac with a recent Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), and an Apple ID (a free one works; apps signed with it expire after 7 days).
 
@@ -407,7 +460,7 @@ No. The license allows personal and other non-commercial use only.
 
 - [ ] Check the brief widget and the evening brief on a real phone
 - [ ] A ready-made `.ipa` for sideloading
-- [ ] Bring the fork's changes to Android, or offer them to NOOP
+- [ ] Bring the iPhone additions and the rename to Android, or offer them to NOOP
 
 ## Contributing
 
